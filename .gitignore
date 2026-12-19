@@ -1,0 +1,12 @@
+/headless/
+/.engine-*/
+/target/
+/saves/
+/.vercel/
+/web/.vercel/
+/web/studio.js
+/web/studio_bg.wasm
+/web/*.d.ts
+/*.exe
+.env
+.env.*

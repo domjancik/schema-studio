@@ -1,0 +1,105 @@
+name: Publish Schéma Studio
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: read
+concurrency:
+  group: studio-${{ github.ref_type == 'tag' && 'stable' || 'preview' }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'domjancik/schema-studio'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    env:
+      RUSTUP_TOOLCHAIN: 1.96.0
+      CHANNEL: ${{ github.ref_type == 'tag' && 'stable' || 'preview' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check release ref
+        id: gate
+        shell: bash
+        run: |
+          if [[ "$CHANNEL" == stable ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 0
+            git merge-base --is-ancestor HEAD origin/main
+          else
+            [[ "$GITHUB_REF" == refs/heads/main && "$(git rev-parse origin/main)" == "$GITHUB_SHA" ]] || exit 0
+            echo "SCHEMA_PREVIEW=1" >> "$GITHUB_ENV"
+          fi
+          echo "publish=yes" >> "$GITHUB_OUTPUT"
+      - name: Verify engine and build WebGPU
+        if: steps.gate.outputs.publish == 'yes'
+        shell: bash
+        run: |
+          node release/engine.mjs
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target wasm32-unknown-unknown
+          cargo build --locked --release --lib --target wasm32-unknown-unknown
+          tool=wasm-bindgen-0.2.129-x86_64-unknown-linux-musl
+          curl -fsSL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/$tool.tar.gz" -o "$RUNNER_TEMP/tool.tar.gz"
+          echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  $RUNNER_TEMP/tool.tar.gz" | sha256sum --check
+          tar xzf "$RUNNER_TEMP/tool.tar.gz" -C "$RUNNER_TEMP" "$tool/wasm-bindgen"
+          "$RUNNER_TEMP/$tool/wasm-bindgen" target/wasm32-unknown-unknown/release/atelier.wasm --target web --out-name studio --out-dir web
+          node release/site.mjs "$CHANNEL" "$GITHUB_SHA" "$RUNNER_TEMP/site"
+      - name: Retain the tested static files
+        if: steps.gate.outputs.publish == 'yes'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: studio-site
+          path: ${{ runner.temp }}/site/
+          if-no-files-found: error
+          retention-days: 14
+  deploy:
+    needs: build
+    if: needs.build.outputs.publish == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ${{ github.ref_type == 'tag' && 'stable' || 'preview' }}
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: studio-site
+          path: ${{ runner.temp }}/site
+      - name: Check deployment access
+        id: access
+        env:
+          DEPLOY_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          PROJECT: ${{ vars.VERCEL_PROJECT_ID }}
+          OTHER: ${{ vars.VERCEL_OTHER_PROJECT_ID }}
+          TEAM: ${{ vars.VERCEL_ORG_ID }}
+        shell: bash
+        run: |
+          if [[ -z "$DEPLOY_TOKEN" && "$GITHUB_REF" == refs/heads/main ]]; then
+            echo "::warning::Preview token missing. Site built and archived only."
+            echo "Preview deployment pending VERCEL_TOKEN." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          : "${DEPLOY_TOKEN:?Missing deployment token}" "${PROJECT:?Missing project}" "${TEAM:?Missing team}" "${OTHER:?Missing isolation check}"
+          auth="Authorization: Bearer $DEPLOY_TOKEN"
+          curl -fsS -H "$auth" "https://api.vercel.com/v9/projects/$PROJECT" |
+            jq -e --arg id "$PROJECT" --arg team "$TEAM" '.id == $id and .accountId == $team' >/dev/null
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "$auth" "https://api.vercel.com/v9/projects/$OTHER")
+          [[ "$code" == 403 || "$code" == 404 ]] || { echo 'Project scope check failed'; exit 1; }
+          echo "verified=yes" >> "$GITHUB_OUTPUT"
+      - name: Install deployment CLI
+        if: steps.access.outputs.verified == 'yes'
+        run: npm install --prefix "$RUNNER_TEMP/tools" --no-audit --no-fund vercel@69.5.1
+      - name: Publish static site
+        if: steps.access.outputs.verified == 'yes'
+        env:
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          DEPLOY_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        shell: bash
+        run: |
+          : "${DEPLOY_TOKEN:?Missing environment deployment token}" "${VERCEL_PROJECT_ID:?Missing project}" "${VERCEL_ORG_ID:?Missing team}"
+          cd "$RUNNER_TEMP/site"
+          url=$("$RUNNER_TEMP/tools/node_modules/.bin/vercel" deploy --prod --yes --token "$DEPLOY_TOKEN")
+          echo "Deployed $GITHUB_SHA to $url" >> "$GITHUB_STEP_SUMMARY"

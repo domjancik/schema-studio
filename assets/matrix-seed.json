@@ -1,0 +1,938 @@
+{
+  "dmx_models": {
+    "uv-cob": {
+      "name": "UV COB · 2 channel",
+      "slots": [
+        {
+          "name": "Dimmer",
+          "source": "value",
+          "constant": 0,
+          "channel": "",
+          "minimum": 0,
+          "maximum": 255,
+          "fine": false
+        },
+        {
+          "name": "Program",
+          "source": "constant",
+          "constant": 0,
+          "channel": "",
+          "minimum": 0,
+          "maximum": 255,
+          "fine": false
+        }
+      ]
+    }
+  },
+  "dimming": {
+    "enabled": false,
+    "master": 1,
+    "utc_offset_minutes": 0,
+    "points": [
+      {
+        "minute": 480,
+        "level": 1
+      },
+      {
+        "minute": 1200,
+        "level": 0.2
+      }
+    ]
+  },
+  "director": [
+    null,
+    null,
+    null
+  ],
+  "version": 2,
+  "name": "Afterglow",
+  "fixtures": [
+    {
+      "setup_channel": 0,
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "pixel_positions": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-1",
+      "name": "Wash 01",
+      "position": [
+        -3,
+        0,
+        -1.5
+      ],
+      "groups": [
+        "front"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 1,
+      "dimmer": 1
+    },
+    {
+      "setup_channel": 0,
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "pixel_positions": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-2",
+      "name": "Wash 02",
+      "position": [
+        -1,
+        0,
+        -1.5
+      ],
+      "groups": [
+        "front"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 4,
+      "dimmer": 1
+    },
+    {
+      "setup_channel": 0,
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "pixel_positions": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-3",
+      "name": "Wash 03",
+      "position": [
+        1,
+        0,
+        -1.5
+      ],
+      "groups": [
+        "front"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 7,
+      "dimmer": 1
+    },
+    {
+      "setup_channel": 0,
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "pixel_positions": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-4",
+      "name": "Wash 04",
+      "position": [
+        3,
+        0,
+        -1.5
+      ],
+      "groups": [
+        "front"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 10,
+      "dimmer": 1
+    },
+    {
+      "setup_channel": 0,
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "pixel_positions": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-5",
+      "name": "Wash 05",
+      "position": [
+        -3,
+        0,
+        1.5
+      ],
+      "groups": [
+        "back"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 13,
+      "dimmer": 1
+    },
+    {
+      "setup_channel": 0,
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "pixel_positions": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-6",
+      "name": "Wash 06",
+      "position": [
+        -1,
+        0,
+        1.5
+      ],
+      "groups": [
+        "back"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 16,
+      "dimmer": 1
+    },
+    {
+      "setup_channel": 0,
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "pixel_positions": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-7",
+      "name": "Wash 07",
+      "position": [
+        1,
+        0,
+        1.5
+      ],
+      "groups": [
+        "back"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 19,
+      "dimmer": 1
+    },
+    {
+      "setup_channel": 0,
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "pixel_positions": [
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "pixel_reverse": false,
+      "id": "fixture-8",
+      "name": "Wash 08",
+      "position": [
+        3,
+        0,
+        1.5
+      ],
+      "groups": [
+        "back"
+      ],
+      "model": "rgb",
+      "universe": 0,
+      "address": 22,
+      "dimmer": 1
+    }
+  ],
+  "content": {
+    "fixture-1": [
+      {
+        "name": "Pulse wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Amount": 1,
+            "Value": 1
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#9f78ff"
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Amount": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.38
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 3.2,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.82
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-2": [
+      {
+        "name": "Pulse wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Amount": 1,
+            "Value": 1
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#747fff"
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Amount": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.38
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 3.5,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.82
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-3": [
+      {
+        "name": "Pulse wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Amount": 1,
+            "Value": 1
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#56ceff"
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Amount": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.38
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 3.8000000000000003,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.82
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-4": [
+      {
+        "name": "Pulse wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Amount": 1,
+            "Value": 1
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#37f2dc"
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Amount": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.38
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 4.1,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.82
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-5": [
+      {
+        "name": "Pulse wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Amount": 1,
+            "Value": 1
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#ff78b8"
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Amount": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.38
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 4.4,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.82
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-6": [
+      {
+        "name": "Pulse wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Amount": 1,
+            "Value": 1
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#ef7fff"
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Amount": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.38
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 4.7,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.82
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-7": [
+      {
+        "name": "Pulse wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Amount": 1,
+            "Value": 1
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#c48dff"
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Amount": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.38
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 5,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.82
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ],
+    "fixture-8": [
+      {
+        "name": "Pulse wash",
+        "root": {
+          "id": 1,
+          "behavior": "Modify.Color.Dim",
+          "properties": {
+            "Amount": 1,
+            "Value": 1
+          },
+          "children": [
+            {
+              "id": 7,
+              "behavior": "Create.Color",
+              "properties": {
+                "Color": "#88acff"
+              },
+              "children": [],
+              "drivers": {}
+            }
+          ],
+          "drivers": {
+            "Amount": {
+              "id": 2,
+              "behavior": "Combine.Multiply",
+              "properties": {},
+              "children": [
+                {
+                  "id": 3,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.38
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "behavior": "Create.Value.LFO",
+                      "properties": {
+                        "Clock mode": 0,
+                        "Period": 5.300000000000001,
+                        "Type": 2
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                },
+                {
+                  "id": 5,
+                  "behavior": "Modify.Value.MapTo",
+                  "properties": {
+                    "Maximum": 1,
+                    "Minimum": 0.82
+                  },
+                  "children": [
+                    {
+                      "id": 6,
+                      "behavior": "Spatial.Axis",
+                      "properties": {
+                        "Axis": 0,
+                        "Maximum": 5,
+                        "Minimum": -5
+                      },
+                      "children": [],
+                      "drivers": {}
+                    }
+                  ],
+                  "drivers": {}
+                }
+              ],
+              "drivers": {}
+            }
+          }
+        }
+      },
+      null,
+      null
+    ]
+  },
+  "output": {
+    "enabled": false,
+    "target": "127.0.0.1:6454",
+    "fps": 40
+  }
+}

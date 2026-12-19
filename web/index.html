@@ -1,0 +1,259 @@
+<!doctype html><html lang=en><meta charset=utf-8><title>Schéma Studio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><link rel=icon type="image/png" href="./schema-logo-dark-512.png">
+<style>canvas{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;display:block}body,html,canvas{width:100%!important;height:100%!important;margin:0;overflow:hidden;background:#0b1019;outline:none}#loading{position:fixed;top:40%;left:6%;right:6%;text-align:center;color:#72dec2;font:17px system-ui}</style>
+<style>
+body{overscroll-behavior:none}
+#studio{position:fixed;top:var(--visible-top,0px);height:var(--visible-height,100dvh)!important}
+#typing{position:fixed;z-index:3;font:16px system-ui;border:0;outline:none;border-radius:4px;box-sizing:border-box;background:#0b1019;color:#fff;caret-color:#72dec2;padding:0 2px;resize:none}
+/* The canvas owns the hint, including its exact text and font at every UI scale. */
+#typing:placeholder-shown{background:transparent}
+#typing::placeholder{color:transparent;opacity:0}
+#typing::selection{background:#275953;color:#fff}
+</style>
+<canvas id=studio aria-label="Schéma Studio project editor" tabindex=0></canvas><div id=loading>Opening Schéma Studio…</div>
+<input id=scenery type=file accept=".glb,model/gltf-binary" hidden>
+<input id=mapImage type=file accept="image/png,image/jpeg,.jpg,.jpeg,.png" hidden>
+<input id=typing hidden autocomplete=off autocapitalize=off spellcheck=false>
+<style>#controls{position:fixed;right:12px;top:12px;max-height:76vh;overflow:auto;background:#121a27;border-radius:9px;padding:8px;width:260px}#controls:not(:focus-within){clip-path:inset(100%);pointer-events:none}#controls button{display:block;width:100%;border:none;background:#1e2c3e;color:white;padding:8px;text-align:left}#controls button:focus{background:#72dec2;color:#0b1019}</style>
+<div id=commandStatus role=status aria-live=polite aria-atomic=true style="position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)"></div>
+<nav id=controls aria-label="Editor actions"></nav>
+<script type=module>
+document.querySelector('#studio').addEventListener('contextmenu',e=>e.preventDefault())
+const actions=document.querySelector('#controls'),commands=[]
+let editor=document.querySelector('#typing')
+const studio=document.querySelector('#studio')
+const mapImage=document.querySelector('#mapImage')
+let mapToken=0, mapPending=null
+globalThis.chooseMapImage=()=>{++mapToken;mapPending=null;mapImage.value='';mapImage.click()}
+globalThis.mapImageName=()=>mapPending?.name||''
+globalThis.takeMapImage=()=>{const bytes=mapPending.bytes;mapPending=null;return bytes}
+mapImage.addEventListener('cancel',()=>{mapPending={name:'cancel:',bytes:new Uint8Array()};studio.focus()})
+mapImage.addEventListener('change',async()=>{
+ const token=mapToken, f=mapImage.files[0]
+ mapImage.value='';studio.focus()
+ if(!f)return
+ try{
+  if(f.size>12*1024*1024)throw Error('Choose an image under 12 MiB')
+  const bytes=new Uint8Array(await f.arrayBuffer())
+  if(token===mapToken)mapPending={name:f.name,bytes}
+ }catch(e){if(token===mapToken)mapPending={name:'error:'+e.message,bytes:new Uint8Array()}}
+})
+const picker=document.querySelector('#scenery')
+let fileToken=0, pending=null
+globalThis.cancelScenery=()=>{++fileToken;pending=null;picker.value=''}
+async function loadGLB(f){
+ if(!f)return
+ const token=++fileToken
+ pending=null
+ const reject=msg=>{if(token===fileToken)pending={name:'error:'+msg,bytes:new Uint8Array()}}
+ if(!/\.glb$/i.test(f.name))return reject('Choose a self-contained .glb file')
+ if(f.size>32*1024*1024)return reject('Scenery exceeds 32 MB')
+ try{
+   const bytes=new Uint8Array(await f.arrayBuffer())
+   if(token===fileToken)pending={name:f.name,bytes}
+ }catch(e){reject('Cannot read scenery')}
+}
+globalThis.chooseScenery=()=>{cancelScenery();picker.click()}
+globalThis.sceneFileName=()=>pending?.name||''
+globalThis.takeSceneBytes=()=>{const bytes=pending.bytes;pending=null;return bytes}
+picker.addEventListener('change',()=>{loadGLB(picker.files[0]);picker.value='';studio.focus()})
+studio.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'})
+studio.addEventListener('drop',e=>{e.preventDefault();loadGLB(e.dataTransfer.files[0])})
+const commandStatus=document.querySelector('#commandStatus')
+globalThis.announceCommand=t=>{if(commandStatus.textContent!==t)commandStatus.textContent=t}
+let textKey='',lastField=''
+function fitScreen(){
+ const h=Math.round(window.visualViewport?.height||innerHeight)
+ const top=window.visualViewport?.offsetTop||0
+ document.documentElement.style.setProperty('--visible-height',h+'px')
+ document.documentElement.style.setProperty('--visible-top',top+'px')
+ lastField=''
+}
+fitScreen()
+window.visualViewport?.addEventListener('resize',fitScreen)
+addEventListener('resize',fitScreen)
+window.visualViewport?.addEventListener('scroll',fitScreen)
+globalThis.editingPhone=()=>!editor.hidden
+function bindEditor(){
+ editor.addEventListener('input',()=>{
+   if(commands.at(-1)?.startsWith('text:'))commands.pop()
+   commands.push('text:'+editor.value)
+ })
+ editor.addEventListener('keydown',e=>{
+   if(e.isComposing)return
+   const k=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey
+   const list=textKey==='cmd:search'||textKey==='pick:search'
+   const library=textKey==='field:query'
+   const multiline=editor.tagName==='TEXTAREA'
+   if(k==='enter'&&multiline&&e.shiftKey)return
+   if(k==='tab'&&textKey.startsWith('edit:'))return
+   if(!(['enter','escape','tab'].includes(k)||
+      (library&&k==='arrowdown')||((library||textKey==='pick:search')&&k==='f1')||
+      list&&['arrowup','arrowdown','pageup','pagedown'].includes(k)||
+      textKey==='field:query'&&ctrl&&['k',','].includes(k)))return
+   e.preventDefault()
+   commands.push('text-key:'+(ctrl?'c':'')+(e.shiftKey?'s':'')+':'+k)
+ })
+}
+bindEditor()
+globalThis.phoneField=data=>{
+ if(lastField===data)return
+ lastField=data
+ if(!data){
+   const restore=document.activeElement===editor
+   if(textKey==='edit:secret')editor.value=''
+   editor.hidden=true
+   textKey=''
+   if(restore)studio.focus({preventScroll:true})
+   return
+ }
+ const [key,value,label,r,size,multi,font,compact]=JSON.parse(data)
+ const box=studio.getBoundingClientRect(),sx=box.width/size[0],sy=box.height/size[1]
+ const open=textKey!==key||multi!==(editor.tagName==='TEXTAREA')
+ if(open){
+   // A new editing session gets its own native undo stack.
+   const next=document.createElement(multi?'textarea':'input')
+   next.id='typing'
+   if(key==='edit:secret'){
+     next.type='password'
+     if(label==='Portal PIN')next.inputMode='numeric'
+     next.maxLength=1024
+   }
+   next.autocomplete='off'
+   next.autocapitalize='off'
+   next.spellcheck=false
+   next.wrap='off'
+   editor.replaceWith(next)
+   editor=next
+   bindEditor()
+ }
+ textKey=key
+ Object.assign(editor.style,{left:(box.left+r.x*sx)+'px',top:(box.top+r.y*sy)+'px',
+   width:r.w*sx+'px',height:r.h*sy+'px',paddingInline:2*sx+'px',fontSize:Math.max(compact?16:10,font*sy)+'px'})
+ editor.hidden=false
+ if(open||document.activeElement!==editor&&editor.value!==value)editor.value=value
+ editor.setAttribute('aria-label',label)
+ editor.placeholder=key==='edit:secret'?' ':key==='edit:text'?'Type a value…':label||' '
+ editor.enterKeyHint=multi?'enter':key.startsWith('edit:')?'done':'search'
+ if(!key.startsWith('edit:'))editor.maxLength=key==='cmd:search'?88:96
+ if(open){editor.focus({preventScroll:true});editor.select()}
+}
+let last=''
+globalThis.syncControls=data=>{
+ if(data===last||actions.contains(document.activeElement))return
+ last=data
+ actions.replaceChildren(...JSON.parse(data).map(([k,label])=>{
+ let el=document.createElement('button')
+ el.textContent=label+'  ·  '+k.split(':')[0]
+ el.onclick=()=>{commands.push(k);document.querySelector('#studio').focus()}
+ return el
+ }))
+}
+globalThis.editorInput=()=>commands.shift()||''
+globalThis.downloadText=(filename,text)=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=filename;a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+addEventListener('keydown',e=>{if(e.target===editor)return;if(e.key==='F6'){e.preventDefault();actions.firstChild?.focus()}if(e.key==='Escape')studio.focus()},true)
+// Keep editor commands in the focused canvas. Leave native text input and
+// the semantic action list alone, including their clipboard shortcuts.
+studio.addEventListener('keydown',e=>{
+ if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)&&!e.isComposing)e.preventDefault()
+ if(e.key==='F1'||e.key==='F2'||(e.altKey&&['p','b','m','x','e'].includes(e.key.toLowerCase())))e.preventDefault()
+ if(e.key==='Tab'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing)e.preventDefault()
+ if((e.ctrlKey||e.metaKey)&&!e.isComposing&&['k',',','s','o','d','z','y'].includes(e.key.toLowerCase()))e.preventDefault()
+},true)
+let sample=''
+// Direct node requests. Keep the node URL and responses out of storage and worker jobs.
+let activeNodeRequest, nodeReply=''
+window.atelierNodeCancel=()=>{
+ activeNodeRequest?.abort()
+ activeNodeRequest=null
+ nodeReply=''
+}
+window.atelierNodeResult=()=>{const result=nodeReply;nodeReply='';return result}
+window.atelierSameOrigin=url=>{try{return new URL(url).origin===location.origin}catch{return false}}
+window.atelierNodeRequest=async (url,body,limit,mode,credential)=>{
+ window.atelierNodeCancel()
+ const current=activeNodeRequest=new AbortController()
+ const timer=setTimeout(()=>current.abort(),6000)
+ let status=0,text=''
+ try{
+  const portal=mode==='login'||mode==='portal'||mode==='logout'
+  if(portal&&!window.atelierSameOrigin(url))return
+  const options={signal:current.signal,cache:'no-store',credentials:portal?'same-origin':'omit',
+    mode:portal?'same-origin':'cors',redirect:'error',referrerPolicy:portal?'strict-origin':'no-referrer'}
+  if(mode==='login'||mode==='logout'){
+   let form
+   if(mode==='login'){
+    const challenge=await fetch(url,options)
+    if(challenge.status!==200){status=challenge.status;return}
+    const html=await bounded(challenge,128*1024)
+    const fragment=document.createElement('template')
+    fragment.innerHTML=html
+    const nonce=fragment.content.querySelector('input[name="nonce"]')?.value
+    if(!nonce){status=422;return}
+    form=new URLSearchParams({nonce,pin:body})
+   }
+   const result=await fetch(url,{...options,method:'POST',body:form,redirect:'manual'})
+   // A manual redirect is opaque. Only a successful state read confirms a session.
+   status=result.type==='opaqueredirect'?200:result.status===200?422:result.status
+   return
+  }
+  const headers=body?{'Content-Type':'application/json'}:{Accept:'application/json'}
+  if(mode==='engine')headers['X-Schema-Token']=credential
+  const res=await fetch(url,{...options,method:body?'POST':'GET',body:body||undefined,headers})
+  status=res.status
+  if(status===200)text=await bounded(res,limit)
+  else current.abort()
+  async function bounded(res,limit){
+   let valueText=''
+   const reader=res.body.getReader(),decode=new TextDecoder('utf-8',{fatal:true})
+   let size=0
+   for(;;){
+    const {done,value}=await reader.read()
+    if(done)return valueText+decode.decode()
+    size+=value.byteLength
+    if(size>limit){current.abort();throw new RangeError()}
+    valueText+=decode.decode(value,{stream:true})
+   }
+  }
+ }catch(e){status=e instanceof RangeError?413:0;text=''}
+ finally{
+  clearTimeout(timer)
+  if(activeNodeRequest===current){nodeReply=status+'\n'+text;activeNodeRequest=null}
+ }
+}
+const runtime=new Worker('capture.js',{type:'module'})
+const trail=[]
+runtime.onmessage=({data:[frame,points]})=>{
+ sample=frame
+ trail.push(...points)
+ if(trail.length>96)trail.splice(0,trail.length-96)
+ runtime.postMessage(null)
+}
+globalThis.postEdit=data=>runtime.postMessage(data)
+globalThis.latestFrame=()=>{
+ if(!sample)return ''
+ const result='['+sample+',['+trail.join(',')+']]'
+ sample=''
+ trail.length=0
+ return result
+}
+globalThis.touchDisplay=()=>navigator.maxTouchPoints>0
+const message=document.querySelector('#loading')
+if(!isSecureContext){
+ message.textContent='Open Schéma Studio over HTTPS to use WebGPU on this device.'
+}else if(!navigator.gpu){
+ message.textContent='Schéma Studio needs WebGPU. Try a browser and device with WebGPU enabled.'
+}else try{
+ const m=await import('./studio.js')
+ window.app=await m.default()
+ studio.focus()
+ message.remove()
+}catch(e){
+ message.textContent='Could not initialize WebGPU on this device.'
+ console.error(e)
+}
+</script></html>

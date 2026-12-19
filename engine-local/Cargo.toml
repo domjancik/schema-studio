@@ -1,0 +1,25 @@
+[package]
+name = "schema-rs"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[features]
+default = []
+browser = ["rhai/wasm-bindgen", "dep:web-time"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-time = { version = "1", optional = true }
+
+[dependencies]
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["unbounded_depth", "float_roundtrip"] }
+serde_yaml = "0.9"
+rhai = { version = "1", features = ["sync", "no_module"] }
+sha2 = "0.10"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("native"))'] }
