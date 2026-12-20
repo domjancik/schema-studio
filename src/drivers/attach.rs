@@ -248,7 +248,7 @@ mod tests {
             })
             .unwrap();
         let mut c = Canvas::default();
-        s.parameter_rows(&mut c, rect(0., 0., 346., 1200.), &boolean, MINT, 32, 0);
+        s.parameter_rows(&mut c, rect(0., 0., 346., 1200.), &boolean, MINT, 32, 0, true);
         assert!(
             c.hits
                 .iter()

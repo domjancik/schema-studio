@@ -62,7 +62,7 @@ fn modifier_tint_has_a_color_source_and_no_range() {
     assert!(s.expose_look("min:Tint").is_err());
     let n = s.doc.node().unwrap();
     let mut canvas = Canvas::default();
-    s.parameter_rows(&mut canvas, rect(0., 0., 420., 500.), n, MINT, 12, 0);
+    s.parameter_rows(&mut canvas, rect(0., 0., 420., 500.), n, MINT, 12, 0, true);
     assert!(
         !canvas
             .hits

@@ -296,6 +296,7 @@ pub fn face(
         (16. * s).clamp(13., 23.)
     };
     let cap = ((stop - tx - 2.) / (fs * 0.53)) as usize;
+    let mapped = inline.is_some() && !n.bypassed && crate::inline::has_range(n);
     if tile && r.h >= 55. {
         let fs = (14. * s).clamp(9.5, 18.);
         let title = r.part(pad, r.h * 0.34, r.w - pad * 2., fs * 1.25);
@@ -309,7 +310,9 @@ pub fn face(
             );
         }
     } else if cap >= 3 {
-        let title_y = if dense {
+        let title_y = if mapped {
+            origin.y + (size - fs * 1.25) * 0.5
+        } else if dense {
             (origin.y + 2.).min(r.end().y - 24.)
         } else {
             origin.y - 2. * s
@@ -321,13 +324,12 @@ pub fn face(
             if n.bypassed { MUTED } else { WHITE },
         );
     }
-    if !dense && !tile {
+    if !dense && !tile && !mapped {
         let hs = (11.8 * s).max(10.5);
         let a = p(tx, origin.y + size - hs - 0.7 * s);
         let info = if inline.is_some() && !n.bypassed {
             match n.behavior.as_str() {
                 "Create.Color" => "Constant color".into(),
-                "Modify.Color.Dim" if !n.drivers.is_empty() => "Driver range".into(),
                 "Modify.Value.MapTo" => "Output range".into(),
                 "Create.Value.LFO" => "Waveform  ·  Seconds".into(),
                 _ => summary(n, live),

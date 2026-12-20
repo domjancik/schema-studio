@@ -95,7 +95,7 @@ impl Studio {
                     WHITE,
                 );
             }
-            if node.is_some_and(|n| crate::drivers::eligible(n, k, &val)) {
+            if !driven && node.is_some_and(|n| crate::drivers::eligible(n, k, &val)) {
                 right -= 31.;
                 c.driver_button(
                     r.part(right + 4., 0., 27., 27.),
@@ -114,28 +114,24 @@ impl Studio {
         };
         let b = r.part(right - span, 0., span, 27.);
         let label = r.part(0., 0., right - span - 5., 27.);
-        if driven && let (Some(n), Some(k)) = (node, property) {
+        if driven
+            && let (Some(n), Some(k)) = (node, property)
+            && drivers::color_driver(n, k)
+        {
             let live = self.driven_label(n, k);
             c.caption(label.part(0., -1., label.w, 14.), name, 11.5, LILAC);
-            let line = label.part(0., 13., label.w, 15.);
-            c.caption(line, "Live", 11.8, MINT);
-            c.parameter(
-                line.part(26., 0., (line.w - 26.).clamp(1., 65.), line.h),
-                &live,
+            c.caption(
+                label.part(0., 13., label.w, 15.),
+                &format!("Live {live}"),
                 11.8,
                 MINT,
-                false,
             );
         } else {
             c.caption(
                 label,
-                name,
+                if driven { "Fallback" } else { name },
                 12.7,
-                if key.starts_with("min:") {
-                    LILAC
-                } else {
-                    WHITE
-                },
+                if driven { DIM } else { WHITE },
             );
         }
         if label.has(c.at) {
@@ -245,14 +241,8 @@ impl Studio {
             let [lo, hi] = self.range(key, x);
             let level = (((x - lo) / (hi - lo)) as f32).clamp(0., 1.);
             let q = r.part(0., 28., r.w, 22.);
-            let leading = if driven {
-                c.caption(q.part(0., 0., 56., q.h), "Fallback", 11.3, DIM);
-                58.
-            } else {
-                0.
-            };
-            let rail = q.part(leading + 6., 9., r.w - leading - 12., 4.);
-            c.meter(rail, level, tone);
+            let rail = q.part(6., 9., r.w - 12., 4.);
+            c.meter(rail, level, if driven { MUTED } else { tone });
             let center = rail.at() + p(rail.w * level, 2.);
             let hot = q.has(c.at) || active.is_some();
             c.dot(
@@ -491,6 +481,10 @@ impl Studio {
         let meta = scenic::catalog().iter().find(|b| b.key == n.behavior);
         for (k, v) in props {
             let key = format!("prop:{k}");
+            if n.drivers.contains_key(&k) && !drivers::color_driver(n, &k) {
+                self.mapping_header(c, next(30.), n, &k, false);
+                self.mapping_strip(c, next(41.).part(0., 0., w, 33.), n, &k, false);
+            }
             let opts =
                 meta.is_some_and(|b| b.info.get("options").is_some_and(|o| o.get(&k).is_some()));
             self.value_row(
@@ -574,25 +568,13 @@ impl Studio {
                     c.caption(next(25.), "First color · Tint is the fallback", 12., DIM);
                     continue;
                 }
-                let wide = w > 228.;
-                let range = next(if wide { 64. } else { 96. });
-                self.range_bar(
-                    c,
-                    range.part(0., if wide { 31. } else { 63. }, w, 27.),
-                    n,
-                    &k,
-                    false,
+                c.line(
+                    p(r.x + 12., b.end().y),
+                    p(r.end().x - 12., b.end().y),
+                    1.,
+                    EDGE,
                 );
-                let (endpoints, _) = self.displayed_range(c.scope, n, &k);
-                for (i, (tag, name)) in [("min", "From"), ("max", "To")].into_iter().enumerate() {
-                    let key = format!("{tag}:{k}");
-                    let area = if wide {
-                        range.part(i as f32 * (half + 6.), 0., half, 29.)
-                    } else {
-                        range.part(0., i as f32 * 32., w, 29.)
-                    };
-                    self.value_row(c, area, &key, name, json!(endpoints[i]));
-                }
+                next(7.);
             }
         }
         let key = format!("{}/{}", self.doc.layer, n.id);

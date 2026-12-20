@@ -80,7 +80,134 @@ impl Studio {
             .and_then(|o| o.driven.get(k))
             .map_or_else(|| "—".into(), driven_text)
     }
-    pub fn range_bar(&self, c: &mut Canvas, r: Box2, n: &Node, k: &str, inline: bool) {
+    pub fn mapping_header(&self, c: &mut Canvas, r: Box2, n: &Node, k: &str, inline: bool) {
+        let right = if self.doc.fixture != DIR {
+            let area = r.part(r.w - 27., 0., 27., r.h);
+            let exposed =
+                self.exposed(n.id, &format!("min:{k}")) || self.exposed(n.id, &format!("max:{k}"));
+            let key = if inline {
+                format!("inline:{}:expose:range:{k}", n.id)
+            } else {
+                format!("expose:range:{k}")
+            };
+            if area.has(c.at) {
+                c.fill(area, 5., HOVER)
+            }
+            c.icon(
+                area.center() - P::splat(7.5),
+                "looks",
+                15.,
+                if exposed || area.has(c.at) { MINT } else { DIM },
+            );
+            c.hit(area, key, "Expose range to Looks");
+            if area.has(c.at) {
+                c.port_hint = Some("Expose range to Looks".into())
+            }
+            r.w - 35.
+        } else {
+            r.w
+        };
+        let live = self.driven_label(n, k);
+        let owner = r.part(0., 0., right, r.h);
+        let num_w = 57f32.min(right * 0.43);
+        let tag = if right >= 195. { 25. } else { 0. };
+        let label_w = right - num_w - tag - 25.;
+        let tone = if owner.has(c.at) { MINT } else { LILAC };
+        c.icon(p(r.x + 1., r.center().y - 8.), "cable", 16., tone);
+        c.caption(r.part(23., 0., label_w, r.h), k, 13., WHITE);
+        if tag > 0. {
+            c.caption(r.part(right - num_w - tag, 0., tag, r.h), "Live", 11.5, DIM);
+        }
+        c.parameter(
+            r.part(right - num_w, 0., num_w, r.h),
+            &live,
+            13.5,
+            MINT,
+            true,
+        );
+        let key = if inline {
+            format!("owner:{}:{k}", n.id)
+        } else {
+            format!("drive:{k}")
+        };
+        c.hit(owner, key, format!("Open {k} driver · Live {live}"));
+        if owner.has(c.at)
+            && let Some(source) = n.drivers.get(k)
+        {
+            c.port_hint = Some(format!("Open {}  ·  {k} driver", title(&source.behavior)))
+        }
+    }
+
+    // The two values and the rail share a single surface. The end labels
+    // keep their side even when the actual mapping is reversed.
+    pub fn mapping_strip(&self, c: &mut Canvas, r: Box2, n: &Node, k: &str, inline: bool) {
+        let (values, active) = self.displayed_range(c.scope, n, k);
+        let wide = r.w >= 396.;
+        let w = if wide {
+            102.
+        } else {
+            (r.w * 0.20).clamp(47., 65.)
+        };
+        c.outline(
+            r,
+            6.,
+            BG,
+            if active.is_some() { 0x537779 } else { 0x38475b },
+        );
+        for (i, (tag, label)) in [("min", "From"), ("max", "To")].into_iter().enumerate() {
+            let end = r.part((r.w - w) * i as f32, 0., w, r.h);
+            let key = if inline {
+                format!("inline:{}:slider:{tag}:{k}", n.id)
+            } else {
+                format!("field:{tag}:{k}")
+            };
+            let editing = self
+                .field
+                .as_ref()
+                .filter(|_| inline && self.focus == key && self.active == c.scope);
+            let text = block::compact_number(values[i]);
+            let tone = if active == Some(i) || end.has(c.at) {
+                MINT
+            } else if i == 0 {
+                LILAC
+            } else {
+                WHITE
+            };
+            if editing.is_some() || end.has(c.at) {
+                c.fill(end.inset(1.), 5., HOVER)
+            }
+            let split = if i == 0 { end.end().x } else { end.x };
+            c.line(p(split, r.y + 6.), p(split, r.end().y - 6.), 1., EDGE);
+            if let Some(f) = editing {
+                f.editor
+                    .draw(c, end.part(5., 1., w - 10., r.h - 2.), &f.text, 12.5, "");
+            } else {
+                if wide {
+                    c.caption(end.part(8., 0., 34., r.h), label, 11.5, DIM)
+                }
+                let width = if wide { 60. } else { w };
+                c.parameter(
+                    end.part(w - width + 2., 0., width - 10., r.h),
+                    &text,
+                    12.5,
+                    tone,
+                    true,
+                );
+            }
+            c.hit(end, key, format!("{k} · {label} {text}"));
+            if end.has(c.at) {
+                c.port_hint = Some(format!("{label}  ·  {text}    /    Edit exact value"))
+            }
+        }
+        self.range_bar(
+            c,
+            r.part(w + 2., 1., r.w - 2. * w - 4., r.h - 2.),
+            n,
+            k,
+            inline,
+        )
+    }
+    fn range_bar(&self, c: &mut Canvas, r: Box2, n: &Node, k: &str, inline: bool) {
         if r.w < 28. {
             return;
         }

@@ -190,7 +190,7 @@ impl Tree<'_> {
                 live,
                 (!self.drag
                     && self.s.inline
-                    && crate::inline::room(body)
+                    && crate::inline::fits_first(n,body)
                     && !(quick && self.s.quick.enabled))
                     .then_some(self.s),
                 quick.then_some(self.s.quick.enabled),

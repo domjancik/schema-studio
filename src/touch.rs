@@ -293,7 +293,8 @@ impl Contacts {
             };
         }
         let held = time - self.began > 0.32;
-        let slider = key.starts_with("slider:") || key.contains(":slider:") || key.contains("rangebar:");
+        let slider = key.starts_with("slider:") || key.contains(":slider:") || key.contains("rangebar:")
+            || key.starts_with("field:min:") || key.starts_with("field:max:");
         let fixed =
             key.starts_with("pane:") || key.starts_with("bar:") || key.starts_with("resize:");
         let direct = fixed

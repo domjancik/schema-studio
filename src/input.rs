@@ -880,8 +880,8 @@ impl Studio {
                 }
                 self.show_quick(true);
                 if let Some(node) = self.doc.node() {
-                    let index = node.drivers.keys().position(|k| k == prop).unwrap_or(0);
-                    self.quick.show_row(node.id, index, self.size.y);
+                    let index = crate::inline::mapping_row(node, prop);
+                    self.quick.show_row(node.id, index);
                 }
             }
             "fit" => {
@@ -920,7 +920,7 @@ impl Studio {
                     0.,
                     size.x - crate::block::gutter(size.y, self.zoom),
                     size.y,
-                )) {
+                )) || (size.y<136. && self.doc.node().is_some_and(crate::inline::has_range)) {
                     self.inline = true;
                     let z = ((283. / pitch.x).max(1.55) / self.fit_scale).min(self.zoom_limit());
                     let origin = crate::tree::pivot(self.stack_area);
@@ -1834,6 +1834,8 @@ impl Studio {
             let Some(n) = self.doc.node() else { return };
             let tag = self.nearest_caret(n, k, h.r, q);
             format!("slider:{tag}:{k}")
+        } else if key.starts_with("field:min:") || key.starts_with("field:max:") {
+            key.replacen("field:", "slider:", 1)
         } else {
             key
         };

@@ -43,9 +43,9 @@ impl QuickEdit {
     fn capacity(height: f32) -> usize {
         (((height - 188.) / 35.) as usize).clamp(1, 5)
     }
-    pub fn show_row(&mut self, id: u64, index: usize, height: f32) {
+    pub fn show_row(&mut self, id: u64, index: usize) {
         self.id = id;
-        self.window.offset = (index / Self::capacity(height) * Self::capacity(height)) as f32 * 35.;
+        self.window.offset = index as f32 * 35.;
     }
     pub fn turn(&mut self, forward: bool) {
         self.window.page(forward)
@@ -210,7 +210,8 @@ impl Studio {
         if count == 0 || width < 210. {
             return;
         }
-        let capacity = QuickEdit::capacity(self.size.y);
+        let capacity =
+            QuickEdit::capacity(self.size.y).max(if crate::inline::has_range(n) { 2 } else { 1 });
         self.quick.window.layout(count, capacity, 35.);
         let window = self.quick.window;
         let rows = count.min(capacity);
@@ -279,6 +280,7 @@ impl Studio {
             tint,
             window.range().len(),
             window.first(),
+            true,
         );
         c.pop();
         window.thumb(c, viewport);
@@ -363,6 +365,53 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn long_toggle_has_room_beside_a_color_and_exposure_controls() {
+        let s = Studio::new();
+        let n = scenic::new_node("Create.Color", 9).unwrap();
+        assert_eq!(crate::inline::row_count(&n, 346.), 2);
+        let mut c = Canvas::default();
+        s.inline_rows(&mut c, rect(0., 0., 346., 138.), &n, MINT);
+        let toggle = c
+            .hits
+            .iter()
+            .find(|h| h.key == "inline:9:switch:prop:Dim by incoming value")
+            .unwrap();
+        let color = c
+            .hits
+            .iter()
+            .find(|h| h.key == "inline:9:field:prop:Color")
+            .unwrap();
+        assert!(toggle.r.w >= 240. && toggle.r.y >= color.r.end().y);
+    }
+    #[test]
+    fn mapping_rows_keep_the_rail_and_labels_together_at_each_width() {
+        let s = Studio::new();
+        let mut n = s.doc.node().unwrap().clone();
+        for (i, key) in ["Minimum", "Maximum"].iter().enumerate() {
+            n.drivers.insert(
+                key.to_string(),
+                scenic::new_node("Create.Value", 20 + i as u64).unwrap(),
+            );
+        }
+        assert_eq!(crate::inline::mapping_row(&n, "Minimum"), 2);
+        for width in [214., 274., 346., 520.] {
+            let mut c = Canvas::default();
+            s.parameter_rows(&mut c, rect(0., 0., width, 165.), &n, MINT, 2, 2, true);
+            let bounds = |suffix: &str| c.hits.iter().find(|h| h.key.ends_with(suffix)).unwrap().r;
+            let bar = bounds("rangebar:Minimum");
+            let name = bounds("owner:3:Minimum");
+            let lo = bounds("slider:min:Minimum");
+            let hi = bounds("slider:max:Minimum");
+            assert!(name.end().y <= bar.y);
+            assert!(bar.w >= width * 0.38);
+            assert!(lo.end().x <= bar.x && bar.end().x <= hi.x);
+            assert!(lo.w >= 45. && lo.w == hi.w && hi.end().x <= width);
+            assert!(!c.hits.iter().any(|h| h.key.ends_with("Maximum")));
+        }
+        assert!(!crate::inline::fits_first(&n, rect(0., 0., 340., 124.)));
+        assert!(crate::inline::fits_first(&n, rect(0., 0., 340., 137.)));
+    }
     #[test]
     fn hover_waits_for_intent_and_preserves_selection() {
         let mut s = Studio::new();

@@ -5,28 +5,64 @@ pub fn room(r: Box2) -> bool {
     r.h >= MIN_H && r.w >= 274.
 }
 
-fn columns(width: f32, len: usize) -> usize {
-    if len <= 1 || width < 274. {
-        1
-    } else if width >= 456. && len >= 3 {
-        3
-    } else {
-        2
+// Reserve room for the value and trailing actions before choosing the grid.
+// Loading a longer property name must also change Quick Edit's scroll extent.
+fn columns<'a>(width: f32, keys: impl Iterator<Item = &'a String>) -> usize {
+    let mut count = 0usize;
+    let mut min = 144f32;
+    for key in keys {
+        count += 1;
+        let label = match key.as_str() {
+            "Maximum" => "Max",
+            "Minimum" => "Min",
+            other => other,
+        };
+        // 58 for actions, 17 for insets, 40 for a compact numeric readout.
+        // Short names can still share a row at the standard 346 px width.
+        let advance = panel_kit::width(label, 11.7);
+        if advance > 46. {
+            min = min.max(119. + advance);
+        }
     }
+    (((width - 18.) / (min + 6.)).floor() as usize).clamp(1, count.clamp(1, 3))
+}
+// A mapping owns a heading and a rail. Use the same row units for the
+// inline capacity, scroll window, and the mapping shortcut on a driver link.
+fn driver_rows(n: &Node, k: &str) -> usize {
+    if drivers::color_driver(n, k) { 1 } else { 2 }
+}
+pub fn mapping_row(n: &Node, key: &str) -> usize {
+    n.drivers
+        .keys()
+        .take_while(|k| k.as_str() != key)
+        .map(|k| driver_rows(n, k))
+        .sum()
+}
+pub fn has_range(n: &Node) -> bool {
+    n.drivers.keys().any(|k| driver_rows(n, k) == 2)
 }
 pub fn row_count(n: &Node, width: f32) -> usize {
     let mut props = scenic::defaults(&n.behavior).unwrap_or_default();
     props.extend(n.properties.clone());
-    let len = props.keys().filter(|k| !n.drivers.contains_key(*k)).count();
-    n.drivers.len() + len.div_ceil(columns(width, len))
+    let keys = props.keys().filter(|k| !n.drivers.contains_key(*k));
+    let cols = columns(width, keys.clone());
+    n.drivers.keys().map(|k| driver_rows(n, k)).sum::<usize>() + keys.count().div_ceil(cols)
+}
+fn capacity(n: &Node, r: Box2) -> usize {
+    if !room(r) {
+        return 0;
+    }
+    if has_range(n) || r.h >= 136. {
+        ((r.h - 76.) / 30.) as usize
+    } else {
+        1 + ((r.h - MIN_H) / 35.) as usize
+    }
+}
+pub fn fits_first(n: &Node, r: Box2) -> bool {
+    capacity(n, r) >= n.drivers.keys().next().map_or(1, |k| driver_rows(n, k))
 }
 pub fn needs_float(n: &Node, r: Box2, enabled: bool) -> bool {
-    let capacity = if enabled && room(r) {
-        1 + ((r.h - MIN_H) / 35.) as usize
-    } else {
-        0
-    };
-    row_count(n, r.w) > capacity
+    row_count(n, r.w) > if enabled { capacity(n, r) } else { 0 }
 }
 impl Studio {
     // Resolve the property route on activation, never on hover.
@@ -47,7 +83,7 @@ impl Studio {
     }
 
     pub fn inline_rows(&self, c: &mut Canvas, r: Box2, n: &Node, tint: u32) {
-        self.parameter_rows(c, r, n, tint, 1 + ((r.h - MIN_H) / 35.) as usize, 0)
+        self.parameter_rows(c, r, n, tint, capacity(n, r), 0, false)
     }
     pub fn parameter_rows(
         &self,
@@ -57,14 +93,29 @@ impl Studio {
         tint: u32,
         rows: usize,
         offset: usize,
+        floating: bool,
     ) {
         let mut props = scenic::defaults(&n.behavior).unwrap_or_default();
         props.extend(n.properties.clone());
         let spec = scenic::catalog().iter().find(|b| b.key == n.behavior);
-        let row = |i: usize| r.part(12., 51. + i as f32 * 35., r.w - 24., 29.);
+        let (start, step, h) = if !floating && (has_range(n) || r.h >= 136.) {
+            (45., 30., 26.)
+        } else {
+            (51., 35., 29.)
+        };
+        let row = |i: usize| r.part(12., start + (i as f32 - offset as f32) * step, r.w - 24., h);
         let mut used = 0;
-        for k in n.drivers.keys().skip(offset).take(rows) {
-            let b = row(used);
+        let end = offset + rows;
+        for k in n.drivers.keys() {
+            let first = used;
+            used += driver_rows(n, k);
+            if first >= end || (!floating && used > end) {
+                return;
+            }
+            if used <= offset {
+                continue;
+            }
+            let b = row(first);
             if drivers::color_driver(n, k) {
                 c.action(
                     b,
@@ -73,51 +124,12 @@ impl Studio {
                     &format!("{k} · {}", self.driven_label(n, k)),
                     LILAC,
                 );
-                used += 1;
-                continue;
+            } else {
+                self.mapping_header(c, b, n, k, true);
+                self.mapping_strip(c, row(first + 1), n, k, true);
             }
-            let w = (b.w * 0.245).clamp(50., 130.);
-            let name = b.part(0., 0., w, b.h);
-            let live = self.driven_label(n, k);
-            c.icon(name.at() + p(0., 1.), "cable", 12., LILAC);
-            c.caption(name.part(14., 0., w - 14., 13.), k, 10.8, WHITE);
-            c.parameter(name.part(0., 13., w - 4., 16.), &live, 12., MINT, true);
-            c.hit(
-                name,
-                format!("owner:{}:{k}", n.id),
-                format!("Open {k} driver · Live {live}"),
-            );
-            let (range, _) = self.displayed_range(c.scope, n, k);
-            let expose = self.doc.fixture != DIR;
-            let space = b.w - w - if expose { 30. } else { 0. };
-            let width = (space * 0.31).clamp(38., 92.);
-            let track = space - 2. * width - 8.;
-            if track >= 28. {
-                self.range_bar(c, b.part(w + width + 4., 0., track, b.h), n, k, true)
-            }
-            if expose {
-                self.look_button(
-                    c,
-                    b.part(b.w - 27., 0., 27., b.h),
-                    n,
-                    &format!("range:{k}"),
-                    true,
-                )
-            }
-            for (j, (op, label)) in [("min", "From"), ("max", "To")].into_iter().enumerate() {
-                self.cell(
-                    c,
-                    b.part(w + (space - width) * j as f32, 0., width, b.h),
-                    n,
-                    label,
-                    &format!("slider:{op}:{k}"),
-                    &json!(range[j]),
-                    if j == 0 { LILAC } else { WHITE },
-                );
-            }
-            used += 1;
         }
-        if used == rows {
+        if used >= end {
             return;
         }
         let mut fields: Vec<_> = props
@@ -129,15 +141,16 @@ impl Studio {
             "Period" | "Maximum" => 1,
             _ => 2,
         });
-        let columns = columns(r.w, fields.len());
-        let skip = offset.saturating_sub(n.drivers.len()) * columns;
+        let columns = columns(r.w, fields.iter().map(|(k, _)| *k));
+        let skip = offset.saturating_sub(used) * columns;
+        let first = used.max(offset);
         for (i, (k, v)) in fields
             .into_iter()
             .skip(skip)
-            .take(columns * (rows - used))
+            .take(columns * (end - first))
             .enumerate()
         {
-            let b = row(used + i / columns);
+            let b = row(first + i / columns);
             let w = (b.w + 6.) / columns as f32;
             let mut q = b.part((i % columns) as f32 * w, 0., w - 6., b.h);
             if crate::drivers::eligible(n, k, v) {
@@ -263,16 +276,15 @@ impl Studio {
             crate::panel_kit::width(&txt, 12.5)
         };
         let mut width = (text_width + 2.).clamp(12., b.w.max(26.) * 0.52);
-        let endpoint = action.starts_with("slider:min:") || action.starts_with("slider:max:");
-        if endpoint && b.w < 76. {
-            width = (b.w - right - 3.).max(1.);
+        if numeric && b.w <= 110. {
+            width = width.min(40.);
         }
         if numeric && name == "Period" {
             // Reserve a fixed label column, even when the value changes sign.
             width = width.min((b.w - right - 51.).max(42.));
         }
         let x = b.w - right - width;
-        if field.is_none() && (!endpoint || b.w >= 76.) {
+        if field.is_none() {
             let label = if numeric && x - 10. < panel_kit::width(name, 11.7) + 1. {
                 match name {
                     "Minimum" => "Min",
@@ -303,7 +315,7 @@ impl Studio {
             };
             c.bold(b.at() + p(x, 6.), short(&txt, cap), 12.5, color);
         }
-        if !endpoint && let (Some(key), Some(x)) = (action.strip_prefix("slider:"), val) {
+        if let (Some(key), Some(x)) = (action.strip_prefix("slider:"), val) {
             let [lo, hi] = active
                 .map(|d| d.bounds)
                 .unwrap_or_else(|| Self::property_range(&n.behavior, key, x));
@@ -319,11 +331,6 @@ impl Studio {
             );
         }
         c.pop();
-        if endpoint && b.has(c.at) {
-            c.port_hint = Some(format!(
-                "{name}  ·  {txt}    /    Drag or click for exact entry"
-            ))
-        }
         c.hit(b, full, format!("{} {name} {txt}", title(&n.behavior)));
     }
 }
