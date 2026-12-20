@@ -274,9 +274,18 @@ impl Studio {
                 self.desk.controls_box = frame;
             }
         }
+        let output = self.output_state();
+        let mut footer = w - 20.;
+        if output.busy() {
+            c.action(rect(w - 148.,h - 31.,138.,30.),"tx:output:stop","power","Stop output",ROSE);
+            footer -= 146.;
+        } else if !cfg!(target_arch="wasm32") && !self.node.devices_remote() {
+            c.action(rect(w - 148.,h - 31.,138.,30.),"tx:output:setup","cable","Set up output",MINT);
+            footer -= 146.;
+        }
         if self.paused {
             c.action(
-                rect(10., h - 31., w - 20., 30.),
+                rect(10., h - 31., footer, 30.),
                 "op:resume",
                 "play",
                 "Engine paused · Resume",
@@ -284,22 +293,24 @@ impl Studio {
             );
             return;
         }
-        c.dot(p(18., h - 16.), 4., if self.black { ROSE } else { MINT });
+        c.dot(p(18., h - 16.), 4., if self.black { ROSE } else { output.tone() });
+        let live_label = format!("{}  ·  {}  ·  {} frames sent",output.label(),if self.doc.project.output.transport.is_art_net(){"Art-Net"}else{"Open DMX"},output.frames);
         c.caption(
-            rect(31., h - 32., w - 42., 30.),
+            rect(31., h - 32., footer - 22., 30.),
             if self.toast > 0. {
                 &self.info
+            } else if output.busy() {
+                if self.black {"BLACKOUT  ·  Local output"} else {&live_label}
+            } else if !output.note.is_empty() {
+                &output.note
             } else if self.black {
                 "BLACKOUT   /   Capture muted"
             } else {
-                if small {
-                    "CAPTURE ONLY   /   No hardware transport"
-                } else {
-                    "CAPTURE ONLY    /    No hardware transport    ·    Local session"
-                }
+                if cfg!(target_arch="wasm32") { "Capture only  ·  Use desktop for standalone output" }
+                else { "Local capture  ·  Output off" }
             },
             12.,
-            if self.toast > 0. { MINT } else { DIM },
+            if output.busy() || output.failed {output.tone()} else if self.toast > 0. { MINT } else { DIM },
         );
     }
     fn paint_controls(&self, c: &mut Canvas, r: Box2) -> f32 {

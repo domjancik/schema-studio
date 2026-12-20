@@ -349,7 +349,10 @@ pub async fn start() {
             win.request_redraw()
         }
         match event {
-            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::CloseRequested => {
+                s.stop_output("");
+                el.exit()
+            }
             #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::DroppedFile(path) => {
                 s.request_scenery(Some(path));

@@ -711,6 +711,10 @@ fn describe(command: &Command, base: &Project, details: &mut Vec<String>) {
 }
 impl Studio {
     pub(crate) fn sign_in(&mut self, secret: String) {
+        if self.output_state().busy() {
+            self.node.notice="Stop local output before connecting to a node".into();
+            return
+        }
         if let Err(e) = self.node.authenticate(secret) {
             self.node.notice = e;
         }
@@ -764,6 +768,9 @@ impl Studio {
         }
     }
     pub(crate) fn node_action(&mut self, action: &str) -> Result<(), String> {
+        if action == "connect" && self.output_state().busy() {
+            return Err("Stop local output before connecting to a node".into());
+        }
         if action == "snapshots" {
             self.action("open:Node");
             return self.manage_node("history");

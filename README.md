@@ -1,6 +1,6 @@
 # Schéma Studio
 
-Schéma Studio is the primary UI for Schéma on Windows and WebGPU. The editor starts in local capture mode. Connecting a remote node is a separate action.
+Schéma Studio is the primary UI for Schéma on Windows and WebGPU. Studio starts in local capture mode. Desktop builds can send output directly. Connecting a remote node is a separate action.
 
 ## Build
 
@@ -30,11 +30,21 @@ The internal crate and existing browser storage keys retain the original identif
 
 Backspace and Delete both remove the selected branch. Use **Shift+M → Remove Block** to remove just one Block where supported. **I** adds an input, **Shift+I** wraps the selection and **[** or **]** moves between panels. On Mac, use **Cmd+/** for help, **Cmd+[** and **Cmd+]** for navigation, **Cmd+Z** to undo and **Cmd+Shift+Z** to redo. **Cmd+,** opens shortcut settings. Use Ctrl in place of Cmd on Windows.
 
+## Standalone desktop output
+
+Open **Widgets → Transport** in the desktop application or choose **Set up output** in Show. No separate server or node is required. Disconnect any remote node before enabling local output.
+
+1. Choose **Open DMX** and select an FTDI adapter and the universe patched to Main, or choose **Art-Net** and set the destination IP addresses and ports. USB sends one universe at up to 40 fps. Art-Net sends the patched universes of Main and named destinations at up to 44 fps.
+2. Choose **Enable output…** and review the physical destinations and universes. **Start sending** opens the sender. This can immediately change the lights. The live frame count and rate indicate successful writes to the driver or network socket. They do not confirm fixture reception.
+3. **Blackout** mutes the engine's lighting output while the sender continues running. **Pause** holds playback. **Stop output** in the editor, Transport or Show ends transmission. Studio attempts a final zero frame to each active destination. A disconnected device or unreachable receiver can retain its last state.
+
+Output permission lasts only for the running session. Changing the patch or transport, replacing a project, reopening a session, a sender error or a one-second loss of fresh evaluated frames stops output. Recheck the destinations before enabling it again. Saving, reopening and undo never arm the sender. Channel tests and debug focus require output to be off. Browser builds, isolated capture sessions and development reload sessions do not open transports.
+
 ## Open DMX
 
 Choose **Widgets → Transport → Open DMX**. The Windows app lists FTDI adapters through the D2XX driver. With a connected node, Studio requests that node’s inventory from `GET /api/output/devices`. Browser access depends on the node's origin policy. A standalone browser cannot enumerate local USB.
 
-Select a device to set its serial in the local draft. **Refresh devices** keeps the saved choice even if disconnected. **Enter serial** works offline. An FTDI listing alone does not establish DMX compatibility. Inventory-only nodes cannot send Open DMX. Scanning and choosing a device leave hardware output off and do not reconfigure a node.
+Select a device to set its serial in the local draft. **Refresh devices** keeps the saved choice even if disconnected. **Enter serial** works offline. An FTDI listing alone does not establish DMX compatibility. Inventory-only nodes cannot send Open DMX. Scanning and choosing a device leave hardware output off and do not reconfigure a node. Connect the adapter to the computer running the desktop application for standalone use.
 
 ## Engine
 

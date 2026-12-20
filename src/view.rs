@@ -348,8 +348,9 @@ impl Studio {
                 )
             }
             if k == "Output" && h.w >= 210. {
-                c.dot(h.at() + p(h.w - 110., 19.), 3., MINT);
-                c.text(h.at() + p(h.w - 100., 12.), "Capture", 12., MINT)
+                let state = self.output_state();
+                c.dot(h.at() + p(h.w - 110., 19.), 3., state.tone());
+                c.text(h.at() + p(h.w - 100., 12.), if state.busy() || state.failed {state.label()} else {"Capture"}, 12., state.tone())
             }
             if mobile {
                 self.phone_header(&mut c, h, &k);
@@ -566,7 +567,9 @@ impl Studio {
         c.fill(rect(0., h - 26., w, 26.), 0., BG);
         let (status, tone) = self.node.badge();
         let badge = rect(8., h - 25., 132., 24.);
+        let output = self.output_state();
         let label = match status {
+            "Local" if output.busy() => if self.black {"Blackout"} else if output.frames==0 {"Starting…"} else if self.doc.project.output.transport.is_art_net() {"Live · Art-Net"} else {"Live · USB"},
             "Local" => "Local · Capture",
             "Connected" => "Node · Online",
             _ => status,
@@ -575,10 +578,10 @@ impl Studio {
         let pending = self.node.previewing() || self.node.has_changes();
         c.action(
             badge,
-            if pending { "node:changes" } else { "open:Node" },
-            if pending { "eye" } else { "workflow" },
+            if output.busy() { "open:Transport" } else if pending { "node:changes" } else { "open:Node" },
+            if output.busy() { "cable" } else if pending { "eye" } else { "workflow" },
             label,
-            if pending {
+            if pending || output.busy() {
                 GOLD
             } else if status == "Local" {
                 MINT
@@ -610,7 +613,15 @@ impl Studio {
         } else {
             default_hint.as_str()
         };
-        let left = if temporary && w >= 700. && self.node.can_stop() {
+        let left = if output.busy() || (!output.note.is_empty() && !self.node.devices_remote()) {
+            let (key, label) = if output.busy() {
+                ("tx:output:stop", if output.stopping {"Stopping…"} else {"Stop output"})
+            } else {
+                ("open:Transport", if output.failed {"Output failed"} else {"Output stopped"})
+            };
+            c.action(rect(145., h - 25., 132., 24.), key, "power", label, ROSE);
+            286.
+        } else if temporary && w >= 700. && self.node.can_stop() {
             c.action(
                 rect(145., h - 25., 132., 24.),
                 "node:stop",
@@ -628,6 +639,7 @@ impl Studio {
             12.,
             DIM,
         );
+        if w < left + 400. {return}
         let display = rect(w - 393., h - 25., 80., 24.);
         c.action(
             display,
@@ -728,6 +740,8 @@ impl Studio {
             "BLACKOUT"
         } else if self.paused {
             "PAUSED"
+        } else if self.output_state().busy() {
+            self.output_state().label()
         } else if captured == 0 {
             "NO CAPTURE"
         } else {

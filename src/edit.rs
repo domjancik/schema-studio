@@ -574,6 +574,9 @@ impl Studio {
         if matches!(what, "Blank stage" | "Created project" | "Opened Afterglow") {
             self.node.leave_project();
         }
+        if crate::transport::replaces_project(what) {
+            self.stop_output("Project changed");
+        }
         self.check_capture_layout(&next.project);
         if self.preview {
             self.serial += 1;
@@ -633,6 +636,10 @@ impl Studio {
             }
         };
         if let Some((mut d, t)) = change {
+            if crate::transport::replaces_project(&t) {
+                self.stop_output("Project changed");
+            }
+            self.check_capture_layout(&d.project);
             if matches!(
                 t.as_str(),
                 "Opened node copy"

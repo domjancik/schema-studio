@@ -94,6 +94,7 @@ impl Studio {
         let start = self.tools.probe["Start"].as_u64().unwrap();
         match action {
             "send" => {
+                if self.output_state().busy() {return Err("Stop output before testing channels".into())}
                 let value = self.probe_event()?;
                 self.signal(value);
                 self.say("Temporary channel test sent");
@@ -142,7 +143,7 @@ impl Studio {
         } else if let Some(t) = active {
             format!("U{} · Active", t.universe)
         } else {
-            "Capture only".into()
+            if self.output_state().busy() {"Test locked".into()} else {"Capture only".into()}
         };
         c.pill(head.part(head.w - 91., 0., 91., 24.), &badge, tone);
         c.caption(
@@ -380,7 +381,7 @@ impl Studio {
     pub fn event_panel(&self, c: &mut Canvas, r: Box2, offset: f32) -> f32 {
         let mut rows = Rows::new(r, offset);
         let mode = self.tools.mode;
-        c.section(rows.take(24.), "paddles", "Local input", "Capture only");
+        c.section(rows.take(24.), "paddles", "Local input", self.output_state().label());
         let cols = if r.w < 260. { 2 } else { 3 };
         for (i, modes) in MODES.chunks(cols).enumerate() {
             let q = rows.take(30.);

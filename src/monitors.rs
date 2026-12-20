@@ -438,7 +438,7 @@ impl Studio {
             rows.take(28.),
             "sliders-horizontal",
             "Controller 0",
-            "Capture only",
+            self.output_state().label(),
         );
         let strip = rows.take(60.);
         let gap = if strip.w < 190. { 3. } else { 6. };

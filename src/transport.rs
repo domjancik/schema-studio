@@ -1,6 +1,9 @@
-//! Edits the capture project's routing metadata. No transport is opened here.
+//! Routing is authored. Enabling physical output is local to one running session.
 use crate::*;
 mod devices;
+mod output;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod sender;
 pub(crate) use devices::Devices;
 use schema_rs::{
     model::OutputTransport,
@@ -11,6 +14,25 @@ use schema_rs::{
 pub struct Transport {
     selected: String,
     choosing: bool,
+    review: Option<output::Review>,
+    notice: String,
+}
+
+pub(crate) fn replaces_project(name: &str) -> bool {
+    name.starts_with("Import bundle · ")
+        || name.starts_with("Import project · ")
+        || matches!(
+            name,
+            "Blank stage"
+                | "Created project"
+                | "Opened Afterglow"
+                | "Opened node copy"
+                | "Follow node revision"
+                | "Bundle loaded"
+                | "Import project"
+                | "Recovered local copy"
+                | "Checkpoint restored"
+        )
 }
 
 fn route_name(id: &str) -> &str {
@@ -61,6 +83,8 @@ impl Studio {
     }
 
     pub fn transport_write(&mut self, k: &str, v: Value) -> Result<(), String> {
+        self.transport.review = None;
+        self.transport.notice.clear();
         let id = self.tx_id().to_string();
         let text = v.as_str().unwrap_or_default().trim();
         let [lo, hi] = self.transport_range(k);
@@ -136,6 +160,15 @@ impl Studio {
     }
 
     pub fn transport_action(&mut self, k: &str) -> Result<(), String> {
+        self.transport.notice.clear();
+        if let Some(action) = k.strip_prefix("output:") {
+            let result = self.output_action(action);
+            if let Err(e) = &result {
+                self.transport.notice = e.clone();
+            }
+            return result;
+        }
+        self.transport.review = None;
         let cfg = &self.doc.project.output;
         let (op, arg) = k.split_once(':').unwrap_or((k, ""));
         match op {
@@ -147,6 +180,9 @@ impl Studio {
                 self.transport.selected = arg.into();
             }
             "dmx" | "rescan" => {
+                if self.output_state().busy() {
+                    return Err("Stop output before scanning USB".into());
+                }
                 if cfg.fps > 40 {
                     return Err("Set 40 FPS or lower for Open DMX".into());
                 }
@@ -269,7 +305,15 @@ impl Studio {
             format!("U{}   /   Main", cfg.universe)
         };
         c.caption(header.part(0., 0., w - 96., 26.), &context, 13., WHITE);
-        c.pill(header.part(w - 90., 1., 90., 24.), "Capture only", MINT);
+        let state = self.output_state();
+        c.pill(
+            header.part(w - 90., 1., 90., 24.),
+            state.label(),
+            state.tone(),
+        );
+        if !self.transport.choosing && self.output_controls(c, &mut take, w, &state) {
+            return y;
+        }
         let modes = take(36.);
         let half = (w - 6.) / 2.;
         c.action(

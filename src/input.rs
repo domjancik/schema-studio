@@ -689,6 +689,7 @@ impl Studio {
                 self.publish(false)
             }
             "debug" => {
+                if self.output_state().busy() {return Err("Stop output before using debug focus".into())}
                 self.debug = !self.debug;
                 self.publish(false)
             }

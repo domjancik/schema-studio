@@ -196,6 +196,7 @@ impl Studio {
             d.validate()?
         }
         self.rehydrate(&s.doc, s.undo, vec![], s.history)?;
+        self.stop_output("Session reopened");
         self.activate_view(0);
         self.desk.still = None;
         self.desk.confirm = None;

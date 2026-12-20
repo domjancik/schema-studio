@@ -242,6 +242,7 @@ pub fn catalog() -> &'static [Entry] {
             ),
             ("fit", "Fit Stack", "Stack", EDIT, "F", "center reset zoom"),
             ("home", "Fit scene", "Stage", ALL, "", "camera fit"),
+            ("tx:output:stop", "Stop local output", "Playback", ALL, "", "stop sending hardware Art-Net Open DMX"),
             ("quick", "Quick edit", "Block", EDIT, "E", "parameters"),
             (
                 "exchange",

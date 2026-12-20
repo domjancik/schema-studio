@@ -144,6 +144,8 @@ impl Job {
     }
 }
 pub struct Mixer {
+    #[cfg(not(target_arch="wasm32"))]
+    output: Option<Arc<crate::transport::sender::Bus>>,
     extras: Option<String>,
     session: EngineSession,
     live: Project,
@@ -181,6 +183,8 @@ impl Mixer {
     pub fn new(mut doc: Project) -> Self {
         doc.output.enabled = false;
         Self {
+            #[cfg(not(target_arch="wasm32"))]
+            output: None,
             extras: None,
             session: EngineSession::new(doc.clone()).unwrap(),
             live: doc,
@@ -419,10 +423,16 @@ impl Mixer {
         let frame = match e.advance(steps.clamp(1, 15) as f64 / 60.) {
             Ok(p) => p,
             Err(err) => {
+                #[cfg(not(target_arch="wasm32"))]
+                if let Some(bus)=&self.output {bus.stop("Evaluation failed");}
                 r.message = err;
                 return r;
             }
         };
+        #[cfg(not(target_arch="wasm32"))]
+        if let Some(bus) = &self.output {
+            bus.publish(r.revision, &frame.project, &frame.snapshot, &r.message);
+        }
         if !r.performance.is_null() {
             r.performance = e.performance(None).unwrap_or_default();
             if !e.trims().is_empty(){r.performance["live"]=json!(e.trims())}
@@ -528,6 +538,7 @@ impl Mixer {
 }
 #[cfg(not(target_arch = "wasm32"))]
 pub struct Link {
+    pub(crate) port: crate::transport::sender::Port,
     tx: std::sync::mpsc::Sender<Job>,
     latest: Arc<std::sync::Mutex<Option<Readout>>>,
 }
@@ -537,15 +548,18 @@ impl Link {
         use std::sync::mpsc::*;
         use std::time::{Duration, Instant};
         let (tx, rx) = channel::<Job>();
+        let port = crate::transport::sender::Port::default();
         let latest = Arc::new(std::sync::Mutex::new(None::<Readout>));
         #[cfg(feature = "dev-reload")]
         if crate::dev_reload::client() {
             crate::dev_reload::connect(rx, latest.clone());
-            return Self { tx, latest };
+            return Self { tx, latest, port };
         }
         let out = latest.clone();
+        let bus = port.bus.clone();
         std::thread::spawn(move || {
             let mut mix = Mixer::new(seed());
+            mix.output = Some(bus);
             let period = Duration::from_secs_f64(1. / 60.);
             let mut due = Instant::now() + period;
             loop {
@@ -573,7 +587,7 @@ impl Link {
                 *slot = Some(data)
             }
         });
-        Self { tx, latest }
+        Self { tx, latest, port }
     }
     pub fn send(&self, j: Job) {
         let _ = self.tx.send(j.for_evaluation());

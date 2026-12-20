@@ -3,6 +3,7 @@
   "revision": "2d0096d5ee8b46f99abb8d97a99b1f2a5ba257ba",
   "prefix": "",
   "files": {
+    "src/artnet.rs": "556ef8cb181f09dbeea229f12df4fa5e6996ac0b82f32ccb0dcb87e2ec21a41d",
     "src/bundle.rs": "3de12f1afcb6316494dfd896a586b0cc19dc3f7f951ed218ba79081076b4a6b4",
     "src/clock.rs": "50d10833e7f980e8632e2ea8131a5913b66716e228b459addd4b72e81accca5c",
     "src/dimming_clock.rs": "fe2258c58eef3ec4f4d32b616d350a6ad4e5340a7202cc5817076ec259c31bc8",
