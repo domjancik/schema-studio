@@ -219,6 +219,7 @@ impl Studio {
         self.map_art = Default::default();
         self.node.leave_project();
         self.doc = s.doc;
+        self.reset_block_context();
         self.pixel = Default::default();
         self.nav = Default::default();
         self.layout = s.layout;

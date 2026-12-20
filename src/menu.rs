@@ -134,6 +134,19 @@ impl Studio {
         }
     }
     pub fn action_icon(&self, key: &str) -> &'static str {
+        if let Some(action) = key.strip_prefix("shelf:") {
+            return match action.split(':').next().unwrap_or("") {
+                "star" | "favorites" => "bookmark",
+                "recent" => "rotate-ccw",
+                "suggest" => "spark",
+                "all" => "blocks",
+                "delete" | "exclude" | "confirm" | "clear" | "forget" => "trash",
+                "new" | "include" => "plus",
+                "manage" | "rename" => "pencil",
+                "favup" | "blockup" | "groupup" | "favdown" | "blockdown" | "groupdown" => "grip-vertical",
+                _ => "layers",
+            };
+        }
         if let Some(name) = key
             .strip_prefix("open:")
             .or_else(|| key.strip_prefix("placewidget:")?.splitn(3, ':').nth(2))

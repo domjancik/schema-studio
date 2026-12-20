@@ -80,7 +80,7 @@ impl Doc {
     // Skip non-playable metadata during ordinary edits. The worker needs the
     // engine's authored cue/control definitions to run a performance.
     pub(crate) fn playback_project(&self) -> Project {
-        if self.show.cues.is_empty() && self.show.controls.is_empty() {
+        if self.show.cues.is_empty() && self.show.controls.is_empty() && self.palette().is_none() {
             return self.project.clone();
         }
         self.authored().unwrap_or_else(|_| self.project.clone())
@@ -160,10 +160,14 @@ impl Studio {
     }
     pub(crate) fn record_edit(&mut self, next: &Doc, what: &str) -> Result<(), String> {
         let cursor = Cursor::of(&self.doc);
+        let palette_only = next.palette() != self.doc.palette() && next.show == self.doc.show && next.led == self.doc.led && next.project == self.doc.project && next.extras == self.doc.extras;
         let e = self.timeline()?;
         // Full replacement also records a change to the host bundle whose project is identical.
-        e.apply(Command::ReplaceProject {
-            project: Box::new(next.authored()?),
+        let project = next.authored()?;
+        e.apply(if palette_only {
+            Command::SetAuthoring { authoring: project.authoring }
+        } else {
+            Command::ReplaceProject { project: Box::new(project) }
         })?;
         let count = e.undo_depth();
         self.undo.push((cursor, what.into()));

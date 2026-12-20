@@ -61,7 +61,7 @@ impl Target {
 }
 
 pub struct Picker {
-    target: Target,
+    pub(crate) target: Target,
     pub filter: crate::browser::Filter,
     excluded: BTreeSet<&'static str>,
     keep: String,
@@ -237,6 +237,7 @@ impl Studio {
             self.time,
             std::mem::take(&mut self.last_pick),
         ));
+        self.refresh_sources();
         self.focus.clear();
         self.last_click.1.clear();
     }
@@ -508,7 +509,7 @@ impl Studio {
                 if t.replace {
                     "No compatible matches"
                 } else {
-                    "No matching Blocks"
+                    m.filter.empty()
                 },
                 14.,
                 WHITE,
@@ -545,23 +546,23 @@ impl Studio {
                 }
             }
             block::chip(c, row.at() + p(9., 5.), k, 28.);
-            c.heading(row.at() + p(45., 2.), short(&title(k), 22), 13.6, WHITE);
+            c.heading(row.at() + p(45., 2.), short(&title(k), ((row.w-174.)/7.5) as usize), 13.6, WHITE);
             c.label(
-                row.part(45., 19., row.w - 138., 16.),
+                row.part(45., 19., row.w - 174., 16.),
                 k.rsplit_once('.').map_or(k, |v| v.0),
                 10.9,
                 DIM,
             );
             let col = if warning { GOLD } else { DIM };
-            Joint::miniature(c, row.at() + p(row.w - 72., 23.), ports.output);
+            Joint::miniature(c, row.at() + p(row.w - 99., 23.), ports.output);
             c.label(
-                row.part(row.w - 55., 0., 54., 39.),
+                row.part(row.w - 82., 0., 52., 39.),
                 ports.output.name(),
                 11.4,
                 col,
             );
             if warning {
-                c.bold(row.at() + p(row.w - 98., 11.), "!", 13., GOLD)
+                c.bold(row.at() + p(row.w - 124., 11.), "!", 13., GOLD)
             }
             c.hit(
                 row,
@@ -571,7 +572,8 @@ impl Studio {
                     if t.replace { "Exchange for" } else { "Insert" },
                     title(k)
                 ),
-            )
+            );
+            self.browser.bookmark_button(c,row.part(row.w-30.,0.,30.,39.),k,"pick");
         }
         c.pop();
         m.window.thumb(c, viewport);

@@ -221,6 +221,7 @@ impl Studio {
         let node = self.doc.node();
         match op {
             "guidequery" => json!(self.nav.guide.query),
+            "shelf" => json!(""),
             "sample" => self.nav.guide.host.read(x),
             "pad" => self.pad_value(x),
             "nodemark" => json!(""),
@@ -299,6 +300,7 @@ impl Studio {
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         match op {
+            "shelf" => return self.name_group(x,v.as_str().ok_or("Enter a group name")?),
             "fixture" if matches!(x, "address" | "universe") => {
                 let number = serde_json::from_value(v).map_err(|_| "Enter a whole number")?;
                 return self.edit_patch("Fixture address", |f| {
@@ -643,6 +645,9 @@ impl Studio {
             })?,
             "quickexchange" => self.open_exchange(x.parse().map_err(|_| "Choose a Block")?)?,
             "pick" if x == "categories" => self.categories(k),
+            "pick" if x == "sources" => self.shelf_action("list")?,
+            "pick" if x.starts_with("star:") => self.shelf_action(x)?,
+            "shelf" => self.shelf_action(x)?,
             "pick" => self.picker_action(x)?,
             "categories" => self.categories(k),
             "category" => {

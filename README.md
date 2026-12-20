@@ -2,6 +2,12 @@
 
 Schéma Studio is the primary UI for Schéma on Windows and WebGPU. Studio starts in local capture mode. Desktop builds can send output directly. Connecting a remote node is a separate action.
 
+## Block library
+
+Use **All Blocks** in the library or inline picker to choose Favorites, Recent, Suggested or a project group. Search and category filters apply inside that list. The bookmark saves a personal favorite. Use **…** on a row to reorder favorites or add a Block to a group. Choose a group and use **Edit this group** to rename, move or remove it. Missing plugin IDs stay in the project and can be managed there. Project palette changes use normal undo, redo and project saves.
+
+Favorites and the last 128 local insertions and exchanges live in browser storage or `saves/studio-blocks-v1.json` on desktop. Recent lists distinct Blocks newest first. Suggested weighs frequency, recency, nearby Blocks and the driven parameter. Inline suggestions omit connection warnings. Deleting or undoing an insertion within six edits removes it from the log. **Clear local history** leaves favorites intact. No usage data goes into the project or to a server.
+
 ## Build
 
 Use Node.js 22 or newer, Rust 1.96.0 and wasm-bindgen-cli 0.2.129. Run these commands from the checkout.

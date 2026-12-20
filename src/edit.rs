@@ -605,15 +605,18 @@ impl Studio {
             && self.doc.extras == next.extras
             && self.doc.led == next.led
             && self.doc.show == next.show
+            && self.doc.source == next.source
         {
             self.doc = next;
             self.publish_edit(true, intent);
             return Ok(());
         }
         self.record_edit(&next, what)?;
+        self.track_blocks(&next, what, false);
         self.queue_patch(patch);
         self.pixel.sync_drafts(&self.doc, &next);
         self.doc = next;
+        self.refresh_sources();
         self.repair_group();
         self.edited = Some((self.doc.selection, self.time));
         self.publish_edit(true, intent);
@@ -671,7 +674,9 @@ impl Studio {
             }
             let layer_change = d.layer_change.take();
             self.pixel.sync_drafts(&self.doc, &d);
+            self.track_blocks(&d,&t,!redo);
             self.doc = d;
+            self.refresh_sources();
             // A restored document may reuse IDs for a different patch.
             self.scenery.capture_floor = self.serial + 1;
             if self.active != 0 && old != self.doc.fixture {

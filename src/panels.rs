@@ -4,6 +4,7 @@ impl Studio {
         let offset = *self.scroll.get(&id).unwrap_or(&0.);
         let w = r.w - 24.;
         if kind == "Block library" {
+            self.refresh_suggestions();
             let search = r.part(12., 9., w, 33.);
             let editing = self.browser.editing;
             let query = &self.browser.filter.query;
@@ -69,48 +70,41 @@ impl Studio {
                     a.at() + p(38., 2.),
                     short(
                         &name,
-                        ((w - if w >= 190. { 118. } else { 86. }) / 7.5) as usize,
+                        ((w - if w >= 225. { 134. } else { 99. }) / 7.5) as usize,
                     ),
                     13.8,
                     WHITE,
                 );
                 c.label(
-                    a.part(38., 20., w - if w >= 190. { 116. } else { 52. }, 16.),
+                    a.part(38., 20., w - if w >= 190. { 130. } else { 99. }, 16.),
                     k.rsplit_once('.').map_or(k, |t| t.0),
                     10.7,
                     DIM,
                 );
-                if w > 160. {
+                if w >= 190. {
                     let out = crate::ports::Ports::get(k).output;
-                    let pt = a.at() + p(w - 38., 21.);
+                    let pt = a.at() + p(w - 75., if w >= 225. { 21. } else { 32. });
                     crate::ports::Joint::miniature(c, pt, out);
                     if hovered {
                         c.port_hint = Some(format!("{}   /   {} output", name, out.name()));
                     }
                 }
-                c.text(a.at() + p(w - 14., 10.), "+", 15., DIM);
                 c.hit(a, format!("add:{k}"), k);
-                // Keep text and port positions fixed as the pointer changes rows.
-                if hovered
-                    && w >= 190.
-                    && !self.touch_input
-                    && !self.nav.keyboard
-                    && self.drag.is_none()
-                {
-                    let help = a.part(w - 80., 4., 28., 30.);
-                    c.icon(
-                        help.at() + p(7., 8.),
-                        "help",
-                        14.,
-                        if help.has(c.at) { MINT } else { MUTED },
-                    );
-                    c.hit(help, format!("guide:{k}"), format!("Help for {name}"));
+                self.browser.bookmark_button(c,a.part(w-58.,0.,29.,38.),k,"shelf");
+                if hovered && w>=190. && !self.touch_input && !self.nav.keyboard && self.drag.is_none() {
+                    let help=if w>=225. {a.part(w-89.,4.,28.,30.)} else {a.part(w-89.,18.,28.,20.)};
+                    c.fill(help,6.,HOVER);
+                    c.icon(help.at()+p(6.,(help.h-16.)*0.5),"help",16.,if help.has(c.at){MINT}else{DIM});
+                    c.hit(help,format!("guide:{k}"),format!("Help for {name}"));
                 }
+                let more=a.part(w-29.,0.,29.,38.);
+                c.icon(more.at()+p(6.,10.),"ellipsis",17.,if more.has(c.at){MINT}else{DIM});
+                c.hit(more,format!("shelf:more:{k}"),format!("{name} · Project groups and help"));
             }
             if count == 0 {
                 c.label(
                     viewport.part(13., 4., w, 30.),
-                    "No matching Blocks",
+                    self.browser.filter.empty(),
                     13.,
                     DIM,
                 )

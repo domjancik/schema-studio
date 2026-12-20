@@ -27,6 +27,9 @@ fn codes(d: &Doc) -> (u64, u64) {
     serde_json::to_writer(&mut hash, &(&d.project, &d.extras)).expect("serializable project");
     let scene = hash.0;
     serde_json::to_writer(&mut hash, &(&d.show, &d.led)).expect("serializable program");
+    if let Some(groups)=d.palette(){
+        serde_json::to_writer(&mut hash,groups).expect("serializable palette");
+    }
     (scene, hash.0)
 }
 impl Studio {

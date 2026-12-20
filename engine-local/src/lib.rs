@@ -87,6 +87,8 @@ pub mod plugins;
 pub mod position_takeover;
 #[path = "../../headless/src/show.rs"]
 pub mod show;
+#[path = "../../headless/src/usage.rs"]
+pub mod usage;
 #[path = "../../headless/src/wire.rs"]
 pub mod wire;
 pub mod runtime {

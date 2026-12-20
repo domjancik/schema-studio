@@ -1090,6 +1090,32 @@ mod show_tests {
         }
     }
     #[test]
+    fn palette_edits_undo_and_redo_keep_the_running_cue() {
+        let mut s = patch();
+        s.desk_action("open").unwrap();
+        s.desk_action("all").unwrap();
+        s.desk_write("Fade", json!(0.)).unwrap();
+        s.desk_action("color:ff0000").unwrap();
+        s.desk_action("capture").unwrap();
+        s.desk_action("tab:4").unwrap();
+        s.desk_action("go").unwrap();
+        wait_playback(&mut s, |s| s.playing_index()==Some(0) && s.rig.channels[0]>0);
+        let show=s.doc.show.clone();
+        s.name_group("new:Create.Color","Live").unwrap();
+        for step in [None,Some(false),Some(true)] {
+            if let Some(redo)=step { s.history_step(redo) }
+            wait_playback(&mut s, |s| s.rig.revision==s.serial);
+            assert_eq!(s.playing_index(),Some(0));
+            assert!(s.rig.channels[0]>0);
+            assert_eq!(s.doc.show,show);
+            assert_eq!(s.doc.palette().is_some(),step!=Some(false));
+        }
+        s.desk_action("stopshow").unwrap();
+        wait_playback(&mut s, |s| s.rig.performance["show"]["active"] == false);
+        s.desk_action("capture").unwrap();
+        assert_eq!(s.doc.bundle().unwrap()["project"]["authoring"]["palette"]["groups"][0]["name"],"Live");
+    }
+    #[test]
     fn preview_color_on_running_show_is_temporary_and_repatch_keeps_playback() {
         let mut s = patch();
         s.desk_action("open").unwrap();

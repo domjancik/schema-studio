@@ -1,9 +1,17 @@
 //! Shared Block catalog search. Only rescore when text, category or target changes.
 use crate::{ports::Ports, *};
 use std::sync::OnceLock;
+mod personal;
+mod shelf;
+#[cfg(test)]
+#[path = "browser/tests.rs"]
+mod shelf_tests;
+pub use shelf::Source;
 
 #[derive(Clone, Default)]
 pub struct Filter {
+    pub source: Source,
+    order: Vec<String>,
     pub query: String,
     pub category: String,
 }
@@ -145,7 +153,19 @@ impl Filter {
                     _ => 4,
                 }
             }
-            results.push(((rank, group, common), k))
+            if self.source != Source::All {
+                let Some(pos) = self.order.iter().position(|key| key == k) else {
+                    continue;
+                };
+                if self.source == Source::Suggested
+                    && target.is_some_and(|t| t.warning(Ports::get(k)).is_some())
+                {
+                    continue;
+                }
+                results.push(((rank, 0, pos), k))
+            } else {
+                results.push(((rank, group, common), k))
+            }
         }
         results.sort_by_key(|r| r.0);
         results.into_iter().map(|r| r.1).collect()
@@ -153,6 +173,8 @@ impl Filter {
 }
 
 pub struct Browser {
+    personal: personal::Personal,
+    ranked_for: Option<(String, usize, u64)>,
     pub editor: crate::text_edit::Editor,
     pub filter: Filter,
     pub choices: Vec<&'static str>,
@@ -163,6 +185,8 @@ impl Default for Browser {
         let filter = Filter::default();
         Self {
             editor: Default::default(),
+            personal: personal::Personal::load(),
+            ranked_for: None,
             choices: filter.matches(None),
             filter,
             editing: false,
@@ -171,8 +195,39 @@ impl Default for Browser {
 }
 
 pub fn category_button(c: &mut Canvas, b: Box2, filter: &Filter, key: &str) {
+    let split = (b.w * 0.54).floor();
+    let left = b.part(0., 0., split - 3., b.h);
+    let (name, icon) = filter.source.label();
+    let active = filter.source != Source::All;
+    let tone = if active { MINT } else { DIM };
+    c.outline(
+        left,
+        6.,
+        if active { 0x203d3d } else { 0x182333 },
+        if left.has(c.at) { MINT } else { EDGE },
+    );
+    c.icon(left.at() + p(8., 7.), icon, 15., tone);
+    c.label(
+        left.part(26., 0., left.w - 44., left.h),
+        name,
+        if left.w < 125. { 11.7 } else { 12.8 },
+        tone,
+    );
+    c.icon(left.at() + p(left.w - 20., 7.), "chevron-down", 15., tone);
+    c.hit(
+        left,
+        if key.starts_with("pick:") {
+            "pick:sources"
+        } else {
+            "shelf:list"
+        },
+        "Favorites, recent, suggestions and project palettes",
+    );
+    let b = b.part(split + 3., 0., b.w - split - 3., b.h);
     let all = filter.category.is_empty();
-    let label = if all {
+    let label = if all && b.w < 155. {
+        if b.w < 115. { "All" } else { "Category" }
+    } else if all {
         "All categories"
     } else {
         &filter.category
@@ -195,8 +250,48 @@ pub fn category_button(c: &mut Canvas, b: Box2, filter: &Filter, key: &str) {
     c.hit(b, key, format!("Filter Blocks · {label}"));
 }
 
+impl Browser {
+    pub fn bookmark_button(&self, c: &mut Canvas, r: Box2, k: &str, prefix: &str) {
+        let on = self.personal.favorites.iter().any(|key| key == k);
+        let tone = if on {
+            GOLD
+        } else if r.has(c.at) {
+            MINT
+        } else {
+            MUTED
+        };
+        c.icon(r.at() + p(7., 11.), "bookmark", 15., tone);
+        c.hit(
+            r,
+            format!("{prefix}:star:{k}"),
+            format!(
+                "{} · {}",
+                if on {
+                    "Remove favorite"
+                } else {
+                    "Add favorite"
+                },
+                title(k)
+            ),
+        )
+    }
+}
 impl Studio {
+    pub fn refresh_suggestions(&mut self) {
+        if self.browser.filter.source == Source::Suggested
+            && !self.browser.ranked_for.as_ref().is_some_and(|(f, l, n)| {
+                f == &self.doc.fixture && *l == self.doc.layer && *n == self.doc.selection
+            })
+        {
+            self.refresh_library()
+        }
+    }
     pub fn refresh_library(&mut self) {
+        self.browser.ranked_for = (self.browser.filter.source == Source::Suggested)
+            .then(|| (self.doc.fixture.clone(), self.doc.layer, self.doc.selection));
+        self.browser
+            .filter
+            .sync(&self.doc, &self.browser.personal, None);
         self.browser.choices = self.browser.filter.matches(None);
         self.scroll
             .retain(|id, _| self.layout.kind(*id) != Some("Block library"));
@@ -315,6 +410,7 @@ mod tests {
         Filter {
             query: q.into(),
             category: category.into(),
+            ..Default::default()
         }
         .matches(None)
     }
