@@ -118,7 +118,7 @@ impl Default for Desk {
         }
     }
 }
-const INT: &str = "Modify.Color.Dim";
+pub(crate) const INT: &str = "Modify.Color.Dim";
 const RGB: &str = "Create.Color";
 const AIM: &str = "Create.Position";
 const FADE: &str = "Transition.Fade";
@@ -136,7 +136,7 @@ pub(crate) fn basic(position: [f64; 3]) -> Result<Stack, String> {
     Ok(Stack {
         name: "Program".into(),
         enabled: true,
-        root: node(INT, 1, json!({"Amount":0.75}), vec![color])?,
+        root: node(INT, 1, json!({"Value":0.75}), vec![color])?,
     })
 }
 fn pulse(mut stack: Stack, opt: &Value, lo: f64, hi: f64) -> Result<Stack, String> {
@@ -164,9 +164,9 @@ fn pulse(mut stack: Stack, opt: &Value, lo: f64, hi: f64) -> Result<Stack, Strin
     let sum = node("Combine.Add", i + 3, json!({}), vec![clock, phase])?;
     let wave = node("Modify.Value.Wave", i + 4, json!({"Shape":2}), vec![sum])?;
     let target = target_mut(&mut stack.root);
-    target.properties.insert("Amount".into(), json!(1.));
-    target.drivers.insert("Amount".into(), wave);
-    target.driver_ranges.insert("Amount".into(), [0.05, 1.]);
+    target.properties.insert("Value".into(), json!(1.));
+    target.drivers.insert("Value".into(), wave);
+    target.driver_ranges.insert("Value".into(), [0.05, 1.]);
     let col = find_mut(target, RGB).ok_or("Missing color source")?;
     col.properties.insert("Color".into(), opt["Tint"].clone());
     stack.name = "Spatial pulse".into();
@@ -252,7 +252,7 @@ fn put(doc: &mut Doc, id: &str, v: Stack) -> Result<(), String> {
 fn channel(n: &Node, k: &str) -> Value {
     let n = target(n);
     match k {
-        "Intensity" => find(n, INT).map(|x| prop(x, "Amount")).unwrap_or(json!(1.)),
+        "Intensity" => find(n, INT).map(|x| prop(x, "Value")).unwrap_or(json!(1.)),
         "Color" => find(n, RGB)
             .map(|x| prop(x, "Color"))
             .unwrap_or(json!("#ffffff")),
@@ -272,7 +272,7 @@ fn axis(k: &str) -> usize {
 fn correct(n: &mut Node, k: &str, v: Value) -> Result<(), String> {
     let n = target_mut(n);
     let (kind, prop_key) = match k {
-        "Intensity" => (INT, "Amount"),
+        "Intensity" => (INT, "Value"),
         "Color" => (RGB, "Color"),
         _ => (AIM, "Position"),
     };
@@ -298,21 +298,21 @@ fn recall_stack(prev: &Stack, cue: &Cue, src: &Stack) -> Result<Stack, String> {
             if flag == 1
                 && cue.mask & 1 != 0
                 && cue.mask & 8 == 0
-                && find(&n.root, INT).is_some_and(|x| x.drivers.contains_key("Amount"))
+                && find(&n.root, INT).is_some_and(|x| x.drivers.contains_key("Value"))
             {
                 let level = channel(&src.root, k).as_f64().unwrap_or(1.);
                 let dest = find_mut(&mut n.root, INT).unwrap();
-                dest.properties.insert("Amount".into(), json!(level));
-                dest.driver_ranges.insert("Amount".into(), [0., level]);
+                dest.properties.insert("Value".into(), json!(level));
+                dest.driver_ranges.insert("Value".into(), [0., level]);
             } else if cue.mask & flag != 0 {
                 correct(&mut n.root, k, channel(&src.root, k))?;
             }
         }
         if cue.mask & 8 != 0 {
-            let amount = find(&src.root, INT).ok_or("Missing effect")?;
+            let dimmer = find(&src.root, INT).ok_or("Missing effect")?;
             let dest = find_mut(&mut n.root, INT).ok_or("No intensity source")?;
-            dest.drivers.clone_from(&amount.drivers);
-            dest.driver_ranges.clone_from(&amount.driver_ranges);
+            dest.drivers.clone_from(&dimmer.drivers);
+            dest.driver_ranges.clone_from(&dimmer.driver_ranges);
         }
         n
     };
@@ -1159,7 +1159,7 @@ mod show_tests {
         s.desk_action("capture").unwrap();
         s.desk_action("release").unwrap();
         s.doc.selection = s.doc.root().unwrap().id;
-        s.expose_look("prop:Amount").unwrap();
+        s.expose_look("prop:Value").unwrap();
         let original = s.doc.authored().unwrap();
         let serial = s.serial;
         s.desk_action("tab:4").unwrap();
@@ -1395,7 +1395,7 @@ mod show_tests {
             let root = &stack(&s.doc, &id).unwrap().root;
             assert_eq!(channel(root, "Color"), json!("#ff6259"));
             assert_eq!(channel(root, "Y"), json!(0.66));
-            assert!(root.drivers.contains_key("Amount"));
+            assert!(root.drivers.contains_key("Value"));
         }
     }
     #[test]

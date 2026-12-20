@@ -385,7 +385,8 @@ impl Studio {
             return self.commit(d, "Import project");
         }
         if op == "workspace" {
-            let layout: Layout = serde_json::from_value(v).map_err(|e| e.to_string())?;
+            let mut layout: Layout = serde_json::from_value(v).map_err(|e| e.to_string())?;
+            layout.upgrade_bindings(&self.doc.project);
             layout.check()?;
             self.layout = layout;
             return Ok(());
@@ -801,11 +802,12 @@ impl Studio {
                 self.say("Layout saved")
             }
             "layoutload" => {
-                let loaded: Layout = serde_json::from_str(
+                let mut loaded: Layout = serde_json::from_str(
                     &store(&format!("layout{}", self.layout_slot), None)
                         .ok_or("No saved layout")?,
                 )
                 .map_err(|e| e.to_string())?;
+                loaded.upgrade_bindings(&self.doc.project);
                 loaded.check()?;
                 self.activate_view(0);
                 self.nav = Default::default();

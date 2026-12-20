@@ -45,7 +45,7 @@ fn part(x: &str) -> (&str, usize) {
     (a, i.parse().unwrap_or(usize::MAX))
 }
 fn wave(n: &Node) -> Option<(&Node, &Node)> {
-    let driver = find(target(n), INT)?.drivers.get("Amount")?;
+    let driver = find(target(n), INT)?.drivers.get("Value")?;
     let sum = driver.children.first()?;
     let lfo = sum.children.first()?;
     let map = sum.children.get(1)?;
@@ -208,7 +208,7 @@ impl Studio {
                     layer: 0,
                     behavior: behavior.into(),
                     field: field.into(),
-                    path: Some(vec![json!("Amount"), json!(0), json!(slot)]),
+                    path: Some(vec![json!("Value"), json!(0), json!(slot)]),
                     value: json!(value),
                     display: json!(level),
                 }],
@@ -228,7 +228,7 @@ impl Studio {
             let mut fields = vec![];
             for (behavior, field, value) in [
                 (RGB, "prop:Color", json!("#ffffff")),
-                (INT, "prop:Amount", json!(1.)),
+                (INT, "prop:Value", json!(1.)),
             ] {
                 fields.push(Trim {
                     layer: 0,

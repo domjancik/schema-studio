@@ -108,8 +108,8 @@ fn example(key: &str) -> Result<Stack, String> {
         }
         Palette => vec![color(2)?, make(RGB, 3, json!({"Color":"#ff8067"}))?],
         Pulse => {
-            root.drivers.insert("Amount".into(), wave(3)?);
-            root.driver_ranges.insert("Amount".into(), [0.1, 1.]);
+            root.drivers.insert("Value".into(), wave(3)?);
+            root.driver_ranges.insert("Value".into(), [0.1, 1.]);
             vec![color(2)?]
         }
     };
@@ -165,7 +165,7 @@ impl Sandbox {
     fn read(&self, key: &str) -> Option<Value> {
         let name = self.field(key)?;
         if let Some(i) = endpoint(name) {
-            return Some(json!(self.node().driver_ranges.get("Amount")?[i]));
+            return Some(json!(self.node().driver_ranges.get("Value")?[i]));
         }
         self.node().properties.get(name).cloned()
     }
@@ -201,13 +201,13 @@ impl Sandbox {
         let node = self.selected;
         let fixture = FIXTURE.to_owned();
         if let Some(i) = endpoint(name) {
-            let mut range = self.node().driver_ranges["Amount"];
+            let mut range = self.node().driver_ranges["Value"];
             range[i] = value.as_f64().ok_or("Enter a number")?;
             return Ok(Command::SetDriverRange {
                 fixture,
                 layer: 0,
                 node,
-                key: "Amount".into(),
+                key: "Value".into(),
                 range,
             });
         }
@@ -275,16 +275,16 @@ impl Session for Sandbox {
                     .ok_or("Block unavailable")?;
                 if let Edit::Driver(on) = edit {
                     if n.behavior != DIMMER {
-                        return Err("No Amount driver".into());
+                        return Err("No Value driver".into());
                     }
                     if on {
                         let (driver, range) = self.detached.clone().ok_or("No detached driver")?;
-                        n.drivers.insert("Amount".into(), driver);
-                        n.driver_ranges.insert("Amount".into(), range);
+                        n.drivers.insert("Value".into(), driver);
+                        n.driver_ranges.insert("Value".into(), range);
                     } else {
-                        let driver = n.drivers.remove("Amount").ok_or("No driver")?;
+                        let driver = n.drivers.remove("Value").ok_or("No driver")?;
                         self.detached =
-                            Some((driver, n.driver_ranges.remove("Amount").unwrap_or([0., 1.])));
+                            Some((driver, n.driver_ranges.remove("Value").unwrap_or([0., 1.])));
                     }
                 } else {
                     n.bypassed = !n.bypassed
@@ -501,7 +501,7 @@ impl Studio {
             _ => {
                 let event = match action {
                     "bypass" => Edit::Bypass,
-                    "driver" => Edit::Driver(!w.session().node().drivers.contains_key("Amount")),
+                    "driver" => Edit::Driver(!w.session().node().drivers.contains_key("Value")),
                     _ if action.starts_with("select:") => {
                         Edit::Select(action[7..].parse().map_err(|_| "Missing Block")?)
                     }

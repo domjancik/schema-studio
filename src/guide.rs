@@ -19,15 +19,15 @@ fn lesson(k: &str) -> (&'static str, &'static str) {
         ),
         "Create.Value.LFO" => (
             "Generate a repeating value over time. Period sets the duration of one cycle.",
-            "Choose Sine and a two-second period. Use the result to drive Amount on Dim color.",
+            "Choose Sine and a two-second period. Use the result to drive Value on Dim color.",
         ),
         "Create.Color" => (
             "Generate a color for the current fixture or pixel bank.",
             "Choose a hue and place Dim color below it to animate brightness separately.",
         ),
         "Modify.Color.Dim" => (
-            "Scale the brightness of incoming colors with Amount.",
-            "Add Solid color above this Block. Attach an Oscillator driver to Amount to pulse the light.",
+            "Value sets brightness. At 0 the result is black. At 1 the input RGB stays unchanged.",
+            "Add Solid color above this Block. Attach an Oscillator driver to Value to pulse the light.",
         ),
         "Convert.Value.ToColor" => (
             "Convert the incoming value to a color.",
@@ -70,7 +70,7 @@ fn field_hint(k: &str, name: &str) -> &'static str {
         ("Modify.Value.MapTo", "Maximum") => "Result when the input is one.",
         ("Create.Value.LFO", "Period") => "Seconds per cycle. Smaller values run faster.",
         ("Create.Value.LFO", "Type") => "Wave shape of each cycle.",
-        ("Modify.Color.Dim", "Amount") => "Zero gives black. One preserves incoming brightness.",
+        ("Modify.Color.Dim", "Value") => "Zero gives black. One preserves incoming brightness.",
         (LOOK_MODIFIER, "Gain") => "Multiplier applied to the incoming value.",
         (LOOK_MODIFIER, "Tint Mix") => "How much of Tint is mixed into the input colors.",
         _ => "",

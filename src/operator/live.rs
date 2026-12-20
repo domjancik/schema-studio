@@ -62,7 +62,7 @@ impl Studio {
     ) -> Result<(), String> {
         let (behavior, field) = match k {
             "Color" => (RGB, "prop:Color".into()),
-            "Intensity" => (INT, "prop:Amount".into()),
+            "Intensity" => (INT, "prop:Value".into()),
             "X" | "Y" | "Z" => (AIM, format!("component:{}:prop:Position", axis(k))),
             _ => return Err("Unavailable performance property".into()),
         };

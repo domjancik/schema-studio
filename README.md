@@ -32,6 +32,12 @@ Choose **Director** in the Stack header or above the fixture list. The clapperbo
 
 Using the header of a pinned Stack changes that pane alone. Selecting Director from Fixtures opens it in a Stack that follows selection. In Show, the Selection panel also offers Director when edits are unlocked.
 
+## Dim color
+
+**Dim color** (`Modify.Color.Dim`) has one brightness parameter, **Value**. At 0 the output is black. At 1 the original RGB passes through. Attach a driver to Value to animate brightness or expose its range endpoints to Looks. The Program intensity control adjusts the same parameter.
+
+Older projects and Studio sessions can still be opened. The engine migrates the previous Amount parameter, its driver and its range. If both keys exist, an explicitly driven or non-default Value takes precedence. Studio also updates saved driver navigation and pinned controls. Reopening a session leaves the original file untouched until you save.
+
 ## Choosing colors
 
 Click a color value in the Inspector, a Block, or Show. Drag the hue strip, then drag right for saturation and up for brightness. Valid colors preview immediately on compatible local sources. **If desktop output is already live, the lights can change before Apply.** An incomplete entry holds the last valid preview. Hold the first swatch to compare with the running source. Release it to resume previewing. The reset arrow restores the original picker value.

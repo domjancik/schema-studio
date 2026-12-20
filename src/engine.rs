@@ -209,8 +209,8 @@ pub fn seed() -> Project {
             .as_mut()
             .unwrap()
             .root;
-        root.driver_ranges.insert("Amount".into(), [0.04, 0.91]);
-        let b = root.drivers.get_mut("Amount").unwrap();
+        root.driver_ranges.insert("Value".into(), [0.04, 0.91]);
+        let b = root.drivers.get_mut("Value").unwrap();
         let mut mix = scenic::new_node("Combine.Multiply", 8).unwrap();
         mix.children.push(b.children.remove(0));
         b.children.insert(0, mix);

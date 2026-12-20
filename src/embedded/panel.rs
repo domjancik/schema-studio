@@ -193,18 +193,15 @@ impl Host {
                     );
                     for (name, val) in &n.properties {
                         if n.behavior == DIMMER && name == "Value" {
-                            continue;
-                        }
-                        if n.behavior == DIMMER && name == "Amount" {
                             let driven = n.drivers.contains_key(name);
                             c.action(
                                 row(33.),
                                 act("driver"),
                                 "audio-waveform",
                                 if driven {
-                                    "Use manual Amount"
+                                    "Use manual Value"
                                 } else {
-                                    "Drive Amount"
+                                    "Drive Value"
                                 },
                                 if driven { LILAC } else { WHITE },
                             );

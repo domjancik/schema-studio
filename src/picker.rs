@@ -705,7 +705,25 @@ mod tests {
         s.open_exchange(1).unwrap();
         let m = s.picker.as_ref().unwrap();
         assert!(!m.choices.contains(&"Create.Value.LFO"));
-        assert_eq!(m.blocked.as_deref(), Some("Amount"));
+        // Dim now shares its scalar key with other Blocks. A replacement
+        // must retain the actual driver and range, not just match its name.
+        let replacement = m.current_key().unwrap();
+        let target = m.target.clone();
+        let mut old = s.doc.stack().unwrap().root.clone();
+        s.picker_action(replacement).unwrap();
+        let updated = &s.doc.stack().unwrap().root;
+        assert_eq!(updated.behavior, replacement);
+        assert_eq!(updated.drivers, old.drivers);
+        assert_eq!(updated.driver_ranges, old.driver_ranges);
+        s.history_step(false);
+        assert_eq!(s.doc.project, before);
+
+        // An unrecognized mapping still offers inspection instead of removal.
+        let driver = old.drivers.remove("Value").unwrap();
+        old.drivers.insert("Unavailable".into(), driver);
+        let blocked = Picker::exchange(target, s.time, &old);
+        assert_eq!(blocked.blocked.as_deref(), Some("Unavailable"));
+        s.picker = Some(blocked);
         s.picker_action("inspect").unwrap();
         assert_eq!(s.doc.project, before);
         assert!(s.undo.is_empty());

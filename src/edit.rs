@@ -6,11 +6,11 @@ pub const SWATCH: [u32; 8] = [
 pub struct Doc {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) layer_change: Option<crate::layers::LayerChange>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::storage::compat::show")]
     pub show: crate::operator::Book,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub led: BTreeMap<String, crate::pixel::Recipe>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::storage::compat::extras")]
     pub extras: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) source: Option<Arc<schema_rs::model::Authoring>>,
@@ -374,7 +374,7 @@ impl Studio {
     pub fn new() -> Self {
         let project = seed();
         let mut doc = Doc::new(project);
-        doc.route.push((1, "Amount".into()));
+        doc.route.push((1, "Value".into()));
         doc.selection = 3;
         let mut s = Self {
             node: Default::default(),

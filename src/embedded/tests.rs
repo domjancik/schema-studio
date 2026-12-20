@@ -31,30 +31,34 @@ fn color(s: &Sandbox) -> u32 {
     }
 }
 #[test]
-fn engine_tracks_sine_range_manual_amount_and_color() {
+fn engine_tracks_sine_range_manual_value_and_color() {
     let mut s = Sandbox::new(example(DIMMER).unwrap()).unwrap();
     s.advance(0.1).unwrap();
     let a = color(&s);
     s.advance(0.22).unwrap();
     assert_ne!(a, color(&s));
     s.dispatch(Edit::Set("1:High".into(), json!(0.4))).unwrap();
-    assert_eq!(s.export().root.driver_ranges["Amount"], [0.1, 0.4]);
+    assert_eq!(s.export().root.driver_ranges["Value"], [0.1, 0.4]);
     s.dispatch(Edit::Driver(false)).unwrap();
     s.dispatch(Edit::Driver(true)).unwrap();
-    assert_eq!(s.export().root.driver_ranges["Amount"], [0.1, 0.4]);
+    assert_eq!(s.export().root.driver_ranges["Value"], [0.1, 0.4]);
     s.dispatch(Edit::Driver(false)).unwrap();
-    s.dispatch(Edit::Set("1:Amount".into(), json!(0.5)))
-        .unwrap();
+    s.dispatch(Edit::Set("1:Value".into(), json!(0.5))).unwrap();
     s.dispatch(Edit::Select(2)).unwrap();
-    assert!(
-        s.dispatch(Edit::Set("1:Amount".into(), json!(0.3)))
-            .is_err()
-    );
+    assert!(s.dispatch(Edit::Set("1:Value".into(), json!(0.3))).is_err());
     s.dispatch(Edit::Set("2:Color".into(), json!("#ff0000")))
         .unwrap();
     s.advance(0.).unwrap();
     assert_eq!(color(&s), 0x800000);
     s.dispatch(Edit::Select(1)).unwrap();
+    assert_eq!(s.node().properties.len(), 1);
+    for (value, expected) in [(0., 0), (1., 0xff0000)] {
+        s.dispatch(Edit::Set("1:Value".into(), json!(value)))
+            .unwrap();
+        s.advance(0.).unwrap();
+        assert_eq!(color(&s), expected);
+    }
+    s.dispatch(Edit::Set("1:Value".into(), json!(0.))).unwrap();
     s.dispatch(Edit::Bypass).unwrap();
     s.advance(0.).unwrap();
     assert_eq!(color(&s), 0xff0000);
@@ -127,7 +131,7 @@ fn guide_controls_cancel_reset_insert_and_undo() {
     assert_eq!(s.undo.len(), before.2 + 1);
     let n = s.doc.node().unwrap();
     assert_eq!(n.behavior, DIMMER);
-    assert_eq!(n.drivers["Amount"].properties["Period"], json!(3.5));
+    assert_eq!(n.drivers["Value"].properties["Period"], json!(3.5));
     assert!(n.id > before.3);
     s.history_step(false);
     assert_eq!(s.doc.project, before.0);

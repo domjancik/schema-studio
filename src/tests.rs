@@ -150,7 +150,7 @@ fn magnetic_release_respects_pane_edges() {
 
 fn branch() -> Doc {
     let mut d = Doc::new(seed());
-    d.route.push((1, "Amount".into()));
+    d.route.push((1, "Value".into()));
     d.selection = 5;
     d
 }
@@ -299,7 +299,7 @@ fn inline_drivers_keep_routes_separate_and_preserve_view() {
     assert!(s.undo.is_empty());
     s.edit("Move", |d| d.connect(true, None, 5, false, slot))
         .unwrap();
-    assert_eq!(s.doc.route, [(1, "Amount".to_string())]);
+    assert_eq!(s.doc.route, [(1, "Value".to_string())]);
     s.action("drivers");
     assert_eq!(s.visible_root().unwrap().id, 2);
     assert_eq!((s.zoom, s.pan), (1.4, p(4., 7.)));
@@ -465,7 +465,7 @@ fn center_replacement_releases_at_both_seams() {
 fn navigate_driver() {
     let mut d = branch();
     d.navigate(6);
-    assert_eq!(d.route, [(1, "Amount".to_owned())]);
+    assert_eq!(d.route, [(1, "Value".to_owned())]);
     assert_eq!(d.node().unwrap().id, 6)
 }
 #[test]
@@ -530,12 +530,12 @@ fn inline_threshold_and_ranges() {
     let mut s = Studio::new();
     s.doc = Doc::new(seed());
     let orig = s.doc.project.clone();
-    s.action("inline:1:slider:min:Amount");
-    assert_eq!(s.field.as_ref().unwrap().key, "min:Amount");
+    s.action("inline:1:slider:min:Value");
+    assert_eq!(s.field.as_ref().unwrap().key, "min:Value");
     for key in ["0", ".", "2", "enter"] {
         s.key(key, false);
     }
-    assert_eq!(s.doc.node().unwrap().driver_ranges["Amount"], [0.2, 0.91]);
+    assert_eq!(s.doc.node().unwrap().driver_ranges["Value"], [0.2, 0.91]);
     s.action("undo");
     assert_eq!(s.doc.project, orig);
     s.doc = branch();
@@ -549,22 +549,22 @@ fn inline_threshold_and_ranges() {
 fn pending_range_matches_only_the_active_driver_and_view() {
     let mut s = Studio::new();
     s.doc = Doc::new(seed());
-    s.action("inline:1:slider:min:Amount");
+    s.action("inline:1:slider:min:Value");
     let owner = s.doc.node().unwrap().clone();
     for key in ["0", ".", "2", "3", "7"] {
         s.key(key, false);
     }
     assert_eq!(
-        s.displayed_range(0, &owner, "Amount"),
+        s.displayed_range(0, &owner, "Value"),
         ([0.237, 0.91], Some(0))
     );
-    assert_eq!(s.displayed_range(4, &owner, "Amount"), ([0.04, 0.91], None));
+    assert_eq!(s.displayed_range(4, &owner, "Value"), ([0.04, 0.91], None));
     assert_eq!(s.displayed_range(0, &owner, "Other"), ([0., 1.], None));
     for text in ["-", "NaN", "1e999"] {
         s.field.as_mut().unwrap().text = text.into();
-        assert_eq!(s.displayed_range(0, &owner, "Amount"), ([0.04, 0.91], None));
+        assert_eq!(s.displayed_range(0, &owner, "Value"), ([0.04, 0.91], None));
     }
     s.key("escape", false);
-    assert_eq!(s.doc.node().unwrap().driver_ranges["Amount"], [0.04, 0.91]);
+    assert_eq!(s.doc.node().unwrap().driver_ranges["Value"], [0.04, 0.91]);
     assert!(s.undo.is_empty());
 }

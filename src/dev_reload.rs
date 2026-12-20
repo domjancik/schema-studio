@@ -210,6 +210,17 @@ macro_rules! fields {
                 }
             }
             fn apply(mut self,s:&mut Studio)->Result<(),String>{
+                self.layout.upgrade_bindings(&self.doc.project);
+                if let Some(view) = &mut self.follow {
+                    view.upgrade_route(&self.doc.project);
+                }
+                self.doc.upgrade_route();
+                for (d, _) in self.undo.iter_mut().chain(&mut self.redo) {
+                    d.upgrade_route();
+                }
+                for (_, d) in &mut self.history {
+                    d.upgrade_route();
+                }
                 self.doc.validate()?;
                 self.layout.check()?;
                 s.rehydrate(&self.doc,self.undo,self.redo,self.history)?;

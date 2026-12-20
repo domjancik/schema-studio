@@ -363,21 +363,21 @@ fn managed_group_copy_keeps_each_stationary_aim_and_does_not_link_the_stacks() {
         .selected()
         .unwrap()
         .properties
-        .insert("Amount".into(), json!(0.35));
+        .insert("Value".into(), json!(0.35));
     let group = s.doc.project.fixtures[0].groups[0].clone();
     s.open_group_apply(None, false).unwrap();
     choose(&mut s, &group);
     s.reference_action("apply").unwrap();
     s.reference_action("apply").unwrap();
     let copied = &s.doc.project.content[&ids[1]][0].as_ref().unwrap().root;
-    assert_eq!(prop(copied, "Amount"), json!(0.35));
+    assert_eq!(prop(copied, "Value"), json!(0.35));
     assert_eq!(prop(copied.find(3).unwrap(), "Position"), json!(f.position));
     assert_eq!(s.doc.show_issue(&ids[1]), None);
-    s.write("prop:Amount", json!(0.89)).unwrap();
+    s.write("prop:Value", json!(0.89)).unwrap();
     assert_eq!(
         prop(
             &s.doc.project.content[&ids[1]][0].as_ref().unwrap().root,
-            "Amount"
+            "Value"
         ),
         json!(0.35)
     );

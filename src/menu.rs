@@ -381,7 +381,7 @@ mod tests {
         let s = Studio::new();
         let icons: BTreeMap<String, Vec<String>> =
             serde_json::from_str(include_str!("../assets/icons.json")).unwrap();
-        for key in ["showtab:3", "op:tab:3", "op:capture", "expose:min:Amount"] {
+        for key in ["showtab:3", "op:tab:3", "op:capture", "expose:min:Value"] {
             assert_eq!(s.action_icon(key), "looks");
         }
         assert_ne!(icons["looks"], icons[widget("Layers")]);

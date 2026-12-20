@@ -1,4 +1,5 @@
 use crate::*;
+pub(crate) mod compat;
 mod revisions;
 pub use revisions::Revisions;
 
@@ -64,6 +65,20 @@ struct Save {
     history: Vec<(String, Doc)>,
 }
 impl Save {
+    fn decode(raw: &str) -> Result<Self, String> {
+        let mut save: Self = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+        save.images(true)?;
+        save.layout.upgrade_bindings(&save.doc.project);
+        save.layout.check()?;
+        for doc in std::iter::once(&mut save.doc)
+            .chain(save.undo.iter_mut().map(|entry| &mut entry.0))
+            .chain(save.history.iter_mut().map(|entry| &mut entry.1))
+        {
+            doc.upgrade_route();
+            doc.validate()?;
+        }
+        Ok(save)
+    }
     // The current project stays independently readable. Historical snapshots
     // refer back to the first identical payload within this one save file.
     fn images(&mut self, restore: bool) -> Result<(), String> {
@@ -185,16 +200,7 @@ impl Studio {
             if previous { "-previous" } else { "" }
         );
         let raw = store(&key, None).ok_or("Empty save slot")?;
-        let mut s: Save = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-        s.images(true)?;
-        s.layout.check()?;
-        s.doc.validate()?;
-        for (_, d) in &mut s.history {
-            d.validate()?
-        }
-        for (d, _) in &mut s.undo {
-            d.validate()?
-        }
+        let s = Save::decode(&raw)?;
         self.rehydrate(&s.doc, s.undo, vec![], s.history)?;
         self.stop_output("Session reopened");
         self.activate_view(0);
@@ -236,6 +242,83 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_dim_sessions_reopen_with_working_driver_routes_pins_and_macros() {
+        let mut s = Studio::new();
+        let fixture = s.doc.fixture.clone();
+        s.frame(p(1440., 900.));
+        s.doc.switch(fixture.clone(), 0);
+        s.action("pin:Value");
+        assert_eq!(s.layout.pins.len(), 1);
+        s.expose_look("min:Value").unwrap();
+        s.expose_look("max:Value").unwrap();
+        s.desk_action("capture").unwrap();
+        s.doc.navigate(3);
+        s.pin_view(4, false).unwrap();
+        let mut old = json!({
+            "doc": s.doc, "layout": s.layout, "library": [s.doc.stack().unwrap()],
+            "undo": [], "history": []
+        });
+        // Mirror a pre-migration demo, including its default Value beside Amount.
+        fn legacy(data: &mut Value) {
+            match data {
+                Value::Object(o) => {
+                    if o.get("behavior").is_some_and(|v| v == operator::INT) {
+                        for name in ["properties", "drivers", "driver_ranges"] {
+                            if let Some(m) = o.get_mut(name).and_then(Value::as_object_mut)
+                                && let Some(v) = m.remove("Value")
+                            {
+                                m.insert("Amount".into(), v);
+                                if name == "properties" {
+                                    m.insert("Value".into(), json!(1));
+                                }
+                            }
+                        }
+                        if let Some(Value::String(field)) = o.get_mut("field") {
+                            *field = field.replace(":Value", ":Amount");
+                        }
+                        if let Some(Value::String(key)) = o.get_mut("key") {
+                            *key = "Amount".into();
+                        }
+                    }
+                    if let Some(route) = o.get_mut("route") {
+                        route[0][1] = json!("Amount");
+                    }
+                    o.values_mut().for_each(legacy);
+                }
+                Value::Array(a) => a.iter_mut().for_each(legacy),
+                _ => {}
+            }
+        }
+        legacy(&mut old);
+        old["doc"]["project"]["name"] = json!("Amount");
+        old["doc"]["show"]["controls"][0]["name"] = json!("Amount");
+        old["undo"] = json!([[old["doc"], "Before"]]);
+        old["history"] = json!([["Saved", old["doc"]]]);
+        let save = Save::decode(&old.to_string()).unwrap();
+        assert_eq!(save.doc.project.name, "Amount");
+        assert_eq!(save.doc.show.controls[0].name, "Amount");
+        assert_eq!(save.library[0].root, s.doc.stack().unwrap().root);
+        assert_eq!(save.layout.pins.values().next().unwrap().key, "Value");
+        let mut pinned = save.doc.clone();
+        save.layout.views[&4].save_live(&mut pinned);
+        for d in [&save.doc, &save.undo[0].0, &save.history[0].1, &pinned] {
+            assert_eq!(d.route, [(1, "Value".into())]);
+            assert_eq!(d.node().unwrap().id, 3);
+            for controls in [&d.show.controls, &d.show.cues[0].controls] {
+                assert_eq!(controls[0].links[0].field, "min:Value");
+                assert_eq!(controls[1].links[0].field, "max:Value");
+            }
+        }
+        let restored = Save::decode(&save.encode().unwrap()).unwrap();
+        s.doc = restored.doc;
+        s.write_look("play:1", json!(0.25)).unwrap();
+        assert_eq!(
+            s.doc.stack().unwrap().root.driver_ranges["Value"],
+            [0.25, 0.91]
+        );
+    }
 
     #[test]
     fn retired_spacing_setting_is_ignored_for_sessions_and_pinned_stacks() {

@@ -6,8 +6,8 @@ fn custom_layer_snapshot_roundtrips_across_mixed_selections() {
     let id = s.doc.fixture.clone();
     let second = s.doc.project.fixtures[1].id.clone();
     let live = s.doc.stack().unwrap().clone();
-    assert!(live.root.drivers.contains_key("Amount"));
-    assert!(live.root.driver_ranges.contains_key("Amount"));
+    assert!(live.root.drivers.contains_key("Value"));
+    assert!(live.root.driver_ranges.contains_key("Value"));
     let mut disabled = live.clone();
     disabled.enabled = false;
     let mut layers = vec![None; MAX_LAYERS];

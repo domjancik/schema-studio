@@ -77,7 +77,7 @@ impl Studio {
                 }
                 "expose" => {
                     self.doc.selection = self.doc.root().unwrap().id;
-                    self.expose_look("prop:Amount")
+                    self.expose_look("prop:Value")
                 }
                 "label" => self.pad_write("label:1", json!("Front")),
                 "macro" => self.write_look("play:1", json!(0.4)),

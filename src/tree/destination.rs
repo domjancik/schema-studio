@@ -423,7 +423,7 @@ mod tests {
                 .iter()
                 .find(|h| h.key == "destination")
                 .unwrap();
-            assert!(dest.label.contains("Amount"));
+            assert!(dest.label.contains("Value"));
             assert!(dest.r.h >= 35.);
             for other in &s.canvas.hits {
                 if other.key.starts_with("socket:")

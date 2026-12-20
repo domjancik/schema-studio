@@ -288,7 +288,6 @@
           "id": 1,
           "behavior": "Modify.Color.Dim",
           "properties": {
-            "Amount": 1,
             "Value": 1
           },
           "children": [
@@ -303,7 +302,7 @@
             }
           ],
           "drivers": {
-            "Amount": {
+            "Value": {
               "id": 2,
               "behavior": "Combine.Multiply",
               "properties": {},
@@ -368,7 +367,6 @@
           "id": 1,
           "behavior": "Modify.Color.Dim",
           "properties": {
-            "Amount": 1,
             "Value": 1
           },
           "children": [
@@ -383,7 +381,7 @@
             }
           ],
           "drivers": {
-            "Amount": {
+            "Value": {
               "id": 2,
               "behavior": "Combine.Multiply",
               "properties": {},
@@ -448,7 +446,6 @@
           "id": 1,
           "behavior": "Modify.Color.Dim",
           "properties": {
-            "Amount": 1,
             "Value": 1
           },
           "children": [
@@ -463,7 +460,7 @@
             }
           ],
           "drivers": {
-            "Amount": {
+            "Value": {
               "id": 2,
               "behavior": "Combine.Multiply",
               "properties": {},
@@ -528,7 +525,6 @@
           "id": 1,
           "behavior": "Modify.Color.Dim",
           "properties": {
-            "Amount": 1,
             "Value": 1
           },
           "children": [
@@ -543,7 +539,7 @@
             }
           ],
           "drivers": {
-            "Amount": {
+            "Value": {
               "id": 2,
               "behavior": "Combine.Multiply",
               "properties": {},
@@ -608,7 +604,6 @@
           "id": 1,
           "behavior": "Modify.Color.Dim",
           "properties": {
-            "Amount": 1,
             "Value": 1
           },
           "children": [
@@ -623,7 +618,7 @@
             }
           ],
           "drivers": {
-            "Amount": {
+            "Value": {
               "id": 2,
               "behavior": "Combine.Multiply",
               "properties": {},
@@ -688,7 +683,6 @@
           "id": 1,
           "behavior": "Modify.Color.Dim",
           "properties": {
-            "Amount": 1,
             "Value": 1
           },
           "children": [
@@ -703,7 +697,7 @@
             }
           ],
           "drivers": {
-            "Amount": {
+            "Value": {
               "id": 2,
               "behavior": "Combine.Multiply",
               "properties": {},
@@ -768,7 +762,6 @@
           "id": 1,
           "behavior": "Modify.Color.Dim",
           "properties": {
-            "Amount": 1,
             "Value": 1
           },
           "children": [
@@ -783,7 +776,7 @@
             }
           ],
           "drivers": {
-            "Amount": {
+            "Value": {
               "id": 2,
               "behavior": "Combine.Multiply",
               "properties": {},
@@ -848,7 +841,6 @@
           "id": 1,
           "behavior": "Modify.Color.Dim",
           "properties": {
-            "Amount": 1,
             "Value": 1
           },
           "children": [
@@ -863,7 +855,7 @@
             }
           ],
           "drivers": {
-            "Amount": {
+            "Value": {
               "id": 2,
               "behavior": "Combine.Multiply",
               "properties": {},

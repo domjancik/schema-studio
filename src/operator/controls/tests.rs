@@ -88,10 +88,10 @@ fn range_macro_across_layers_and_fixtures_is_atomic_and_survives_interrupted_fad
     s.doc.project.content.get_mut(&b).unwrap()[2] = source.clone();
     let old = s.doc.project.clone();
     s.doc.switch(a.clone(), 0);
-    assert!(s.expose_look("prop:Amount").is_err());
-    s.expose_look("min:Amount").unwrap();
+    assert!(s.expose_look("prop:Value").is_err());
+    s.expose_look("min:Value").unwrap();
     s.doc.switch(b.clone(), 2);
-    s.expose_look("max:Amount").unwrap();
+    s.expose_look("max:Value").unwrap();
     s.look_action("link:1").unwrap();
     s.look_action("link:2").unwrap();
     s.look_action("reverse:1:1").unwrap();
@@ -106,7 +106,7 @@ fn range_macro_across_layers_and_fixtures_is_atomic_and_survives_interrupted_fad
     for (id, layer) in [(&a, 0), (&b, 2)] {
         let root = &s.doc.project.content[id][layer].as_ref().unwrap().root;
         assert_eq!(root.drivers, source.as_ref().unwrap().root.drivers);
-        let span = root.driver_ranges["Amount"];
+        let span = root.driver_ranges["Value"];
         assert_eq!(
             span[usize::from(layer != 0)],
             if layer == 0 { 0.25 } else { 0.75 }
@@ -119,8 +119,8 @@ fn range_macro_across_layers_and_fixtures_is_atomic_and_survives_interrupted_fad
     s.recall(0).unwrap();
     s.write_look("play:1", json!(40.)).unwrap();
     let fade = &s.doc.project.content[&a][0].as_ref().unwrap().root;
-    assert_eq!(fade.children[0].children[1].driver_ranges["Amount"][0], 0.3);
-    assert_eq!(fade.children[1].driver_ranges["Amount"][0], 0.4);
+    assert_eq!(fade.children[0].children[1].driver_ranges["Value"][0], 0.3);
+    assert_eq!(fade.children[1].driver_ranges["Value"][0], 0.4);
     assert_eq!(s.doc.show.cues, recorded);
     assert!(s.look_action("update").is_err());
     s.desk.locked = true;

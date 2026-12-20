@@ -18,6 +18,9 @@ pub struct FixtureView {
 }
 
 impl FixtureView {
+    pub(crate) fn upgrade_route(&mut self, project: &Project) {
+        storage::compat::upgrade_route(project, &self.fixture, self.layer, &mut self.route);
+    }
     pub(crate) fn shift_layer(
         &mut self,
         fixture: &str,
