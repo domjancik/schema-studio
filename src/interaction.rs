@@ -6,6 +6,7 @@ pub struct Reference {
     pub key: String,
     pub title: String,
     pub summary: String,
+    pub description: String,
     pub example: String,
     pub input: String,
     pub output: String,
@@ -30,8 +31,8 @@ impl Reference {
             return Some(1);
         }
         let mut data = format!(
-            "{} {} {} {} {} {}",
-            self.key, title, self.summary, self.input, self.output, self.example
+            "{} {} {} {} {} {} {}",
+            self.key, title, self.summary, self.description, self.input, self.output, self.example
         );
         for f in &self.fields {
             data.push_str(&format!(" {} {} {}", f.key, f.hint, f.choices.join(" ")))

@@ -30,7 +30,7 @@ fn lesson(k: &str) -> (&'static str, &'static str) {
             "Add Solid color above this Block. Attach an Oscillator driver to Value to pulse the light.",
         ),
         "Convert.Value.ToColor" => (
-            "Convert the incoming value to a color.",
+            "",
             "Feed an Oscillator into the conversion and watch the output swatch.",
         ),
         "Combine.Multiply" => (
@@ -97,7 +97,14 @@ fn catalog() -> &'static [Reference] {
             .map(|b| {
                 let get = |key: &str| b.info.get(key).unwrap_or(&Value::Null);
                 let info = |key: &str| get(key).as_str().unwrap_or("Unspecified").to_owned();
-                let (summary, example) = lesson(b.key);
+                let (lesson_summary, example) = lesson(b.key);
+                let metadata = |key: &str| get(key).as_str().unwrap_or_default().trim();
+                let summary = if lesson_summary.is_empty() {
+                    metadata("summary")
+                } else {
+                    lesson_summary
+                };
+                let description = metadata("description");
                 let (input, output) = (info("inputs"), info("output"));
                 let fields = b
                     .defaults
@@ -144,6 +151,7 @@ fn catalog() -> &'static [Reference] {
                     key: b.key.into(),
                     title: title(b.key),
                     summary: summary.into(),
+                    description: description.into(),
                     example: example.into(),
                     input,
                     output,
@@ -153,6 +161,18 @@ fn catalog() -> &'static [Reference] {
             .collect()
     })
 }
+#[test]
+fn engine_help_exposes_searchable_details_without_expanding_hover_text() {
+    let map = reference("Modify.Value.RunningMap").unwrap();
+    assert!(map.summary.contains("recent lows"));
+    assert!(map.description.contains("Filter Time"));
+    assert!(map.rank("flat signal").is_some());
+    assert!(!map.summary.contains("flat signal"));
+    let gray = reference("Convert.Value.ToColor").unwrap();
+    assert!(gray.description.contains("incoming pixel map"));
+    assert!(!gray.example.is_empty());
+}
+
 fn reference(k: &str) -> Option<&'static Reference> {
     catalog().iter().find(|a| a.key == k)
 }
@@ -328,7 +348,12 @@ impl Studio {
                 }
             }};
         }
-        paragraph!(&a.summary, WHITE);
+        // Keep the tooltip short. The full description often repeats the summary.
+        if a.description.is_empty() {
+            paragraph!(&a.summary, WHITE);
+        } else {
+            paragraph!(&a.description, WHITE);
+        }
         row(5.);
         c.section(row(26.), "workflow", "Signal", "");
         paragraph!(&format!("Input   ·   {}", a.input), DIM);
