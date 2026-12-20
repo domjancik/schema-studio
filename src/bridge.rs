@@ -94,10 +94,13 @@ impl Studio {
                     json!(if step == 1. {
                         (v + d).clamp(lo, hi)
                     } else {
+                        let next = v + d * step;
                         if operator::vertical_gain(k) {
-                            (v + d * step).clamp(lo, hi)
+                            next.clamp(lo, hi)
+                        } else if self.range_endpoint(key) && block::snap_number(v) == v {
+                            block::snap_number(next)
                         } else {
-                            v + d * step
+                            next
                         }
                     }),
                 ) {

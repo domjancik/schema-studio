@@ -573,7 +573,7 @@ mod tests {
         c.contact(&mut s,2,Moved,point(0.98,-6.),1.1);
         c.contact(&mut s,2,Ended,point(0.98,-6.),1.2);
         let n=s.doc.node().unwrap();
-        assert!((n.driver_ranges["Value"][0]-0.98).abs()<0.001);
+        assert_eq!(n.driver_ranges["Value"][0],0.98);
         assert_eq!(n.driver_ranges["Value"][1],0.91);
         assert_eq!(n.properties,original);
         assert_eq!(s.undo.len(),1);

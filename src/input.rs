@@ -4,6 +4,7 @@ pub struct Drag {
     pub pane: u32,
     pub layer_source: Option<crate::layers::LayerSource>,
     pub range_track: bool,
+    range_endpoint: bool,
     pub key: String,
     pub start: P,
     pub r: Box2,
@@ -132,6 +133,16 @@ impl Studio {
             key: key.into(),
             behavior: node.behavior.clone(),
         })
+    }
+    pub(crate) fn range_endpoint(&self, key: &str) -> bool {
+        let endpoint = |name: &str| matches!(name, "Minimum" | "Maximum" | "Low" | "High");
+        match key.split_once(':') {
+            Some(("min" | "max", _)) => true,
+            Some(("look", k)) => k.starts_with("from:") || k.starts_with("to:"),
+            Some(("prop" | "sample", k)) => endpoint(k.rsplit(':').next().unwrap_or(k)),
+            Some(("bind", _)) => self.binding(key).is_some_and(|pin| endpoint(&pin.key)),
+            _ => false,
+        }
     }
     pub fn range(&self, k: &str, x: f64) -> [f64; 2] {
         if let Some((op, key)) = k.split_once(':') {
@@ -1896,6 +1907,7 @@ impl Studio {
             pane: h.pane,
             layer_source,
             range_track,
+            range_endpoint: key.strip_prefix("slider:").is_some_and(|k| self.range_endpoint(k)),
             bounds,
             key,
             start: q,
@@ -2051,6 +2063,13 @@ impl Studio {
                     (d.value + (delta.x - delta.y) as f64 / d.r.w.max(80.) as f64 * range)
                         .clamp(lo, hi)
                 };
+                // Match the displayed precision before both live preview and commit.
+                // Keep exact stops and leave typed values alone on a zero-delta drag.
+                if d.change != d.value && d.change > lo && d.change < hi
+                    && range >= 0.001 && d.range_endpoint
+                {
+                    d.change = block::snap_number(d.change).clamp(lo, hi);
+                }
                 if self.time - self.stream >= 0.032 {
                     let key = x.to_owned();
                     let val = d.change;

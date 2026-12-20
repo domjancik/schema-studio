@@ -77,8 +77,20 @@ pub fn chip(c: &mut Canvas, a: P, k: &str, side: f32) {
     c.fill(rect(a.x, a.y, side, side), side * 0.25, bg);
     c.icon(a + P::splat(side * 0.18), icon, side * 0.64, col);
 }
+const NUMBER_DECIMALS: usize = 3;
+
+pub fn snap_number(x: f64) -> f64 {
+    let scale = 10_f64.powi(NUMBER_DECIMALS as i32);
+    let scaled = x * scale;
+    if !scaled.is_finite() || scaled.abs() >= (1_u64 << 53) as f64 {
+        return x;
+    }
+    let rounded = scaled.round_ties_even() / scale;
+    if rounded == 0. { 0. } else { rounded }
+}
+
 pub fn compact_number(x: f64) -> String {
-    format!("{x:.3}")
+    format!("{x:.NUMBER_DECIMALS$}")
         .trim_end_matches('0')
         .trim_end_matches('.')
         .to_owned()

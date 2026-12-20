@@ -546,6 +546,27 @@ fn inline_threshold_and_ranges() {
 }
 
 #[test]
+fn range_gestures_match_the_readout_and_typing_keeps_precision() {
+    assert_eq!(block::snap_number(0.6200001540859749), 0.62);
+    assert_eq!(block::snap_number(-0.126876), -0.127);
+    assert_eq!(block::snap_number(-0.00001).to_string(), "0");
+    let mut s = Studio::new();
+    s.doc = Doc::new(seed());
+    assert!(s.range_endpoint("prop:Minimum"));
+    assert!(s.range_endpoint("sample:1:1:High"));
+    assert!(!s.range_endpoint("prop:Period"));
+    s.write("min:Value", json!(0.1)).unwrap();
+    s.bump("slider:min:Value", -1.);
+    assert_eq!(s.read("min:Value"), json!(0.09));
+    s.action("inline:1:slider:min:Value");
+    s.field.as_mut().unwrap().text = "0.12345678".into();
+    s.key("enter", false);
+    assert_eq!(s.read("min:Value"), json!(0.12345678));
+    s.bump("slider:min:Value", 1.);
+    assert!((s.read("min:Value").as_f64().unwrap() - 0.13345678).abs() < 1e-14);
+}
+
+#[test]
 fn pending_range_matches_only_the_active_driver_and_view() {
     let mut s = Studio::new();
     s.doc = Doc::new(seed());
