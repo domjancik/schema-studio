@@ -96,11 +96,15 @@ impl Studio {
             let rank = if q.is_empty() {
                 0
             } else {
+                // Search both the displayed Mac names and portable saved chords.
                 let keys = self
                     .bindings
                     .triggers(e)
                     .iter()
-                    .map(Trigger::label)
+                    .map(|t| match t {
+                        Trigger::Key(k) if crate::host::apple_keyboard() => format!("{} {k}", t.label()),
+                        _ => t.label(),
+                    })
                     .collect::<Vec<_>>()
                     .join(" ")
                     .to_lowercase();
@@ -312,10 +316,6 @@ impl Studio {
             }
             if k == "tab" {
                 self.palette_action("alternate");
-                return;
-            }
-            if k == "backspace" && !primary && !alt && !shift {
-                self.palette_action("unbind");
                 return;
             }
             let Some(t) = Trigger::chord(k, primary, shift, alt) else {

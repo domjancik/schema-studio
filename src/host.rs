@@ -12,6 +12,32 @@ use winit::{
 #[wasm_bindgen::prelude::wasm_bindgen]
 extern "C" {
     fn touchDisplay() -> bool;
+    fn appleKeyboard() -> bool;
+}
+pub(crate) fn apple_keyboard() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    {
+        static APPLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *APPLE.get_or_init(|| appleKeyboard())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    cfg!(target_os = "macos")
+}
+
+// Option may produce a dead key or a symbol instead of the shortcut letter.
+// Only recover the physical key on the canvas. Text fields keep composed text.
+fn option_key(code: winit::keyboard::PhysicalKey) -> Option<&'static str> {
+    use winit::keyboard::{KeyCode, PhysicalKey};
+    Some(match code {
+        PhysicalKey::Code(KeyCode::KeyB) => "b",
+        PhysicalKey::Code(KeyCode::KeyE) => "e",
+        PhysicalKey::Code(KeyCode::KeyM) => "m",
+        PhysicalKey::Code(KeyCode::KeyP) => "p",
+        PhysicalKey::Code(KeyCode::Equal) => "=",
+        PhysicalKey::Code(KeyCode::Minus) => "-",
+        PhysicalKey::Code(KeyCode::Digit0) => "0",
+        _ => return None,
+    })
 }
 pub const FACE: &[u8] = include_bytes!("../assets/Inter-Regular.ttf");
 pub fn logo() -> Vec<u8> {
@@ -550,7 +576,11 @@ pub async fn start() {
                     MouseScrollDelta::LineDelta(x, y) => p(x, y) * 38.,
                     MouseScrollDelta::PixelDelta(v) => p(v.x as f32, v.y as f32) / gpu.scale,
                 };
-                s.wheel(at, amount, mods.control_key());
+                s.wheel(
+                    at,
+                    amount,
+                    mods.control_key() || (apple_keyboard() && mods.super_key()),
+                );
             }
             WindowEvent::PinchGesture { delta, .. } if !contacts.active() => {
                 contacts.stop();
@@ -570,12 +600,19 @@ pub async fn start() {
                     Key::Named(n) => format!("{n:?}").to_lowercase(),
                     _ => String::new(),
                 };
+                let k = if mods.alt_key() && apple_keyboard() && (k.is_empty() || !k.is_ascii()) {
+                    option_key(event.physical_key)
+                        .filter(|_| s.active_text().is_none())
+                        .unwrap_or(&k)
+                } else {
+                    &k
+                };
                 contacts.stop();
                 if k == "escape" {
                     contacts.reset(&mut s)
                 }
                 s.key_event(
-                    &k,
+                    k,
                     mods.control_key() || mods.super_key(),
                     mods.shift_key(),
                     mods.alt_key(),

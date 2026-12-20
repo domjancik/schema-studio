@@ -88,7 +88,7 @@ function bindEditor(){
    if(k==='enter'&&multiline&&e.shiftKey)return
    if(k==='tab'&&textKey.startsWith('edit:'))return
    if(!(['enter','escape','tab'].includes(k)||
-      (library&&k==='arrowdown')||((library||textKey==='pick:search')&&k==='f1')||
+      (library&&k==='arrowdown')||((library||textKey==='pick:search')&&(k==='f1'||(ctrl&&k==='/')))||
       list&&['arrowup','arrowdown','pageup','pagedown'].includes(k)||
       textKey==='field:query'&&ctrl&&['k',','].includes(k)))return
    e.preventDefault()
@@ -159,6 +159,9 @@ addEventListener('keydown',e=>{if(e.target===editor)return;if(e.key==='F6'){e.pr
 // Keep editor commands in the focused canvas. Leave native text input and
 // the semantic action list alone, including their clipboard shortcuts.
 studio.addEventListener('keydown',e=>{
+ if(e.isComposing)return
+ if(e.key==='Backspace'||(e.shiftKey&&e.key==='F10'))e.preventDefault()
+ if((e.metaKey||e.ctrlKey)&&!e.altKey&&!e.shiftKey&&['[',']','/'].includes(e.key))e.preventDefault()
  if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)&&!e.isComposing)e.preventDefault()
  if(e.key==='F1'||e.key==='F2'||(e.altKey&&['p','b','m','x','e'].includes(e.key.toLowerCase())))e.preventDefault()
  if(e.key==='Tab'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.isComposing)e.preventDefault()
@@ -242,6 +245,7 @@ globalThis.latestFrame=()=>{
  return result
 }
 globalThis.touchDisplay=()=>navigator.maxTouchPoints>0
+globalThis.appleKeyboard=()=>/Mac|iPad|iPhone|iPod/i.test(navigator.platform)
 const message=document.querySelector('#loading')
 if(!isSecureContext){
  message.textContent='Open Schéma Studio over HTTPS to use WebGPU on this device.'

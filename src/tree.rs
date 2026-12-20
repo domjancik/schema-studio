@@ -733,7 +733,7 @@ impl Studio {
                 } else if enabled && r.w - shift >= 495. {
                     "Drag a value   /   Click to type"
                 } else if r.w - shift < 515. {
-                    "Ctrl + wheel"
+                    if crate::host::apple_keyboard() { "Cmd + wheel" } else { "Ctrl + wheel" }
                 } else {
                     "Click a connector   /   Drag to connect"
                 },

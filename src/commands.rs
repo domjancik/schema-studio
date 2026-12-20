@@ -46,6 +46,9 @@ impl Trigger {
     }
     pub fn label(&self) -> String {
         match self {
+            Self::Key(k) if crate::host::apple_keyboard() => {
+                k.replace("Ctrl+", "Cmd+").replace("Alt+", "Option+")
+            }
             Self::Key(k) => k.clone(),
             Self::Signal { source, address } => format!("{source} {address}"),
         }
@@ -75,7 +78,6 @@ impl Trigger {
                         | "F12"
                         | "PageUp"
                         | "PageDown"
-                        | "Backspace"
                 ) {
                     return false;
                 }
@@ -254,7 +256,7 @@ pub fn catalog() -> &'static [Entry] {
                 "Contextual Block help",
                 "Block",
                 EDIT,
-                "F1",
+                "F1 Ctrl+/",
                 "reference options parameters examples",
             ),
             (
@@ -286,7 +288,7 @@ pub fn catalog() -> &'static [Entry] {
                 "Add input to selected Block",
                 "Stack",
                 EDIT,
-                "Insert",
+                "Insert I",
                 "connector insert",
             ),
             (
@@ -294,7 +296,7 @@ pub fn catalog() -> &'static [Entry] {
                 "Wrap selected Block",
                 "Stack",
                 EDIT,
-                "Shift+Insert",
+                "Shift+Insert Shift+I",
                 "below connector",
             ),
             (
@@ -302,7 +304,7 @@ pub fn catalog() -> &'static [Entry] {
                 "Focus next panel",
                 "Workspace",
                 ALL,
-                "F2",
+                "F2 ]",
                 "keyboard navigation",
             ),
             (
@@ -310,7 +312,7 @@ pub fn catalog() -> &'static [Entry] {
                 "Focus previous panel",
                 "Workspace",
                 ALL,
-                "Shift+F2",
+                "Shift+F2 [",
                 "keyboard navigation",
             ),
             (
@@ -385,7 +387,7 @@ pub fn catalog() -> &'static [Entry] {
                 "Go back",
                 "Workspace",
                 EDIT,
-                "Alt+ArrowLeft",
+                "Alt+ArrowLeft Ctrl+[",
                 "previous",
             ),
             (
@@ -393,7 +395,7 @@ pub fn catalog() -> &'static [Entry] {
                 "Go forward",
                 "Workspace",
                 EDIT,
-                "Alt+ArrowRight",
+                "Alt+ArrowRight Ctrl+]",
                 "next",
             ),
             ("layoutsave", "Save layout", "Workspace", EDIT, "", ""),
@@ -454,7 +456,22 @@ pub fn catalog() -> &'static [Entry] {
                 "",
                 "disable",
             ),
-            ("remove", "Remove branch", "Block", EDIT, "Delete", "delete"),
+            (
+                "blockmenu",
+                "Block actions",
+                "Block",
+                EDIT,
+                "Shift+F10 Shift+M",
+                "context menu",
+            ),
+            (
+                "remove",
+                "Remove branch",
+                "Block",
+                EDIT,
+                "Delete Backspace",
+                "delete",
+            ),
             (
                 "remove:one",
                 "Remove Block",
@@ -632,11 +649,23 @@ impl Bindings {
     }
     fn preserve_shortcuts(mut self) -> Self {
         // A pre-existing custom shortcut takes priority over a new default.
-        if !self.0.contains_key("maximize")
-            && let Some(entry) = catalog().iter().find(|e| e.id == "maximize")
-            && !self.conflicts(entry, &entry.defaults).is_empty()
-        {
-            self.0.insert(entry.id.clone(), vec![]);
+        // Keep any other keys for the command, including the original defaults.
+        for e in catalog() {
+            if self.0.contains_key(&e.id) || e.defaults.is_empty() {
+                continue;
+            }
+            let available = e
+                .defaults
+                .iter()
+                .filter(|key| {
+                    !catalog().iter().any(|other| {
+                        other.scope & e.scope != 0
+                            && self.0.get(&other.id).is_some_and(|keys| keys.contains(key))
+                    })
+                })
+                .cloned()
+                .collect();
+            self.put(e, available);
         }
         self
     }
@@ -656,9 +685,11 @@ impl Bindings {
             .iter()
             .find(|e| e.id == id)
             .and_then(|e| {
-                self.triggers(e)
-                    .iter()
-                    .find(|t| matches!(t, Trigger::Key(_)))
+                let keys = self.triggers(e);
+                if crate::host::apple_keyboard() && keys == e.defaults && keys.len() == 2 {
+                    return keys.last();
+                }
+                keys.iter().find(|t| matches!(t, Trigger::Key(_)))
             })
             .map(Trigger::label)
             .unwrap_or_default()
@@ -771,6 +802,71 @@ mod tests {
         assert!(!key("Ctrl+W").valid());
     }
     #[test]
+    fn compact_keyboard_aliases_respect_context_and_user_keys() {
+        let mut b = Bindings::default();
+        for (first, alt, id) in [
+            ("Delete", "Backspace", "remove"),
+            ("Insert", "I", "keyinsert"),
+            ("Shift+Insert", "Shift+I", "keywrap"),
+            ("F1", "Ctrl+/", "guide"),
+            ("F2", "]", "nextpane"),
+            ("Shift+F2", "[", "prevpane"),
+            ("Shift+F10", "Shift+M", "blockmenu"),
+            ("Alt+ArrowLeft", "Ctrl+[", "nav:back"),
+            ("Alt+ArrowRight", "Ctrl+]", "nav:forward"),
+        ] {
+            assert_eq!(b.resolve(&key(alt), EDIT), Some(id));
+            for scope in [EDIT, SHOW, LIVE] {
+                assert_eq!(b.resolve(&key(first), scope), b.resolve(&key(alt), scope));
+            }
+        }
+        b.put(entry("fit"), vec![key("I"), key("Ctrl+[")]);
+        b.put(entry("remove"), vec![]);
+        let b = b.preserve_shortcuts();
+        assert!(b.valid());
+        assert_eq!(b.resolve(&key("I"), EDIT), Some("fit"));
+        assert_eq!(b.resolve(&key("Insert"), EDIT), Some("keyinsert"));
+        assert_eq!(b.resolve(&key("Alt+ArrowLeft"), EDIT), Some("nav:back"));
+        assert_eq!(b.resolve(&key("Backspace"), EDIT), None);
+    }
+    #[test]
+    fn backspace_removes_one_branch_and_never_leaks_from_text_or_show() {
+        let mut s = Studio::new();
+        s.frame(p(1600., 960.));
+        let before = s.doc.project.clone();
+        s.key("backspace", false);
+        assert_ne!(s.doc.project, before);
+        let deleted = s.doc.project.clone();
+        s.key_event("backspace", false, false, false, true);
+        assert_eq!(s.doc.project, deleted);
+        assert_eq!(s.undo.len(), 1);
+        s.key("z", true);
+        assert_eq!(s.doc.project, before);
+        s.key("delete", false);
+        assert_eq!(s.doc.project, deleted);
+        s.key("z", true);
+        s.action("field:name");
+        s.key("x", false);
+        s.key("backspace", false);
+        assert!(s.field.as_ref().unwrap().text.is_empty());
+        s.key("escape", false);
+        s.key("/", false);
+        s.key("i", false);
+        assert_eq!(s.browser.filter.query, "i");
+        s.key("backspace", false);
+        assert_eq!(s.browser.filter.query, "");
+        s.key("escape", false);
+        s.key("k", true);
+        s.palette_insert("a");
+        s.key("backspace", false);
+        assert_eq!(s.palette.as_ref().unwrap().query, "");
+        s.key("escape", false);
+        s.action("op:open");
+        s.key("backspace", false);
+        assert_eq!(s.doc.project, before);
+        assert!(s.undo.is_empty());
+    }
+    #[test]
     fn maximize_default_respects_existing_user_shortcuts() {
         let default = Bindings::default();
         let trigger = key("Shift+Space");
@@ -839,7 +935,7 @@ mod tests {
         s.filter_commands("fit stack");
         s.key("enter", false);
         s.key("s", true);
-        assert_eq!(s.bindings.hint("save"), "Ctrl+S");
+        assert_eq!(s.bindings.hint("save"), key("Ctrl+S").label());
         s.key("escape", false);
         assert_eq!(s.bindings.hint("fit"), "F");
         s.key("enter", false);

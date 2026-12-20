@@ -521,10 +521,6 @@ impl Studio {
             self.bump(&self.focus.clone(), if k == "arrowleft" { -1. } else { 1. });
             return true;
         }
-        if !ctrl && k == "f10" && shift {
-            self.action("blockmenu");
-            return true;
-        }
         false
     }
     pub(crate) fn key_strip(&self, c: &mut Canvas, text: &str, color: u32) {

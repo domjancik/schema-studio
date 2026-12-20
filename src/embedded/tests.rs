@@ -86,6 +86,7 @@ fn guide_controls_cancel_reset_insert_and_undo() {
     );
     start(&mut s, DIMMER);
     s.key("delete", false);
+    s.key("backspace", false);
     assert_eq!(s.doc.project, before.0);
     let key = "slider:sample:1:1:High";
     let at = s
