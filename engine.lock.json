@@ -1,6 +1,6 @@
 {
-  "branch": "codex/studio-engine-mainline",
-  "revision": "2d0096d5ee8b46f99abb8d97a99b1f2a5ba257ba",
+  "branch": "main",
+  "revision": "d31fbab6f2c21558ac9e8b0a62e71c3cc9014f13",
   "prefix": "",
   "files": {
     "src/artnet.rs": "556ef8cb181f09dbeea229f12df4fa5e6996ac0b82f32ccb0dcb87e2ec21a41d",
@@ -45,7 +45,7 @@
     "src/spatial/graph.rs": "2f1cb2859f6de42badfc375cb39168aeb9cf256ac0e53d36b2f936de556695a6",
     "src/spatial/mod.rs": "d8dc370480b68ba92e1346aae37ed0b55c187172e3898a7a7806ac53ef16ac83",
     "src/storage_formats.rs": "cd1aed8059e76b16072a3beef196a2ea5f8e64f6024b34d47d3fa79171771b18",
-    "web/block-metadata.json": "0abd5bf3c6591066097eea711c0603c532523e59660d6e64e1148bde19b6034c",
-    "src/wire.rs": "32d022c60fb0fb66aee2c2057436fbbfc259ee6fb6a65bebfd24b85572cdb5c8"
+    "src/wire.rs": "32d022c60fb0fb66aee2c2057436fbbfc259ee6fb6a65bebfd24b85572cdb5c8",
+    "web/block-metadata.json": "0abd5bf3c6591066097eea711c0603c532523e59660d6e64e1148bde19b6034c"
   }
 }
