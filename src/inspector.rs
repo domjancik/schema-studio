@@ -190,6 +190,19 @@ impl Studio {
                         12.5,
                         if active.is_some() { tone } else { BLUE },
                     )
+                } else if color_picker::is_color(key, &text) {
+                    let swatch = b.part(6., 5., 17., 17.);
+                    if let Ok(rgb) = color_input::parse(&text) {
+                        c.outline(swatch, 5., rgb, 0x506079);
+                    } else {
+                        c.icon(swatch.at(), "palette", 17., DIM);
+                    }
+                    c.caption(
+                        b.part(29., 0., span - 34., 27.),
+                        if text.is_empty() { "Choose…" } else { &text },
+                        12.2,
+                        WHITE,
+                    );
                 } else {
                     c.caption(b.part(7., 0., span - 12., 27.), &text, 12.2, DIM)
                 }

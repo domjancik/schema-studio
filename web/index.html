@@ -131,12 +131,16 @@ globalThis.phoneField=data=>{
  Object.assign(editor.style,{left:(box.left+r.x*sx)+'px',top:(box.top+r.y*sy)+'px',
    width:r.w*sx+'px',height:r.h*sy+'px',paddingInline:2*sx+'px',fontSize:Math.max(compact?16:10,font*sy)+'px'})
  editor.hidden=false
- if(open||document.activeElement!==editor&&editor.value!==value)editor.value=value
+ const color=key.startsWith('edit:color')
+ if(open||((document.activeElement!==editor||color&&!commands.some(c=>c.startsWith('text:')))&&editor.value!==value))editor.value=value
  editor.setAttribute('aria-label',label)
  editor.placeholder=key==='edit:secret'?' ':key==='edit:text'?'Type a value…':label||' '
  editor.enterKeyHint=multi?'enter':key.startsWith('edit:')?'done':'search'
  if(!key.startsWith('edit:'))editor.maxLength=key==='cmd:search'?88:96
- if(open){editor.focus({preventScroll:true});editor.select()}
+ if(open&&compact&&color){
+   // Keep the touch keyboard closed until the user chooses text entry.
+   editor.addEventListener('click',e=>e.currentTarget.select(),{once:true})
+ }else if(open){editor.focus({preventScroll:true});editor.select()}
 }
 let last=''
 globalThis.syncControls=data=>{

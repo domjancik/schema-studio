@@ -21,6 +21,7 @@ pub struct Drag {
     pub blocked: Option<String>,
 }
 pub struct Field {
+    pub color: Option<color_picker::Draft>,
     pub editor: crate::text_edit::Editor,
     pub key: String,
     pub name: String,
@@ -207,6 +208,7 @@ impl Studio {
     }
     pub fn begin(&mut self, key: &str, name: &str, t: String) {
         self.field = Some(Field {
+            color: color_picker::Draft::new(key, &t, self.at),
             key: key.into(),
             name: name.into(),
             editor: crate::text_edit::Editor::new(&t, true),
@@ -1230,6 +1232,7 @@ impl Studio {
             }
             "swatch" => {
                 let (color, key) = x.split_once(':').ok_or("Missing color")?;
+                let color = color_input::normalize(color, self.read(key).as_str().unwrap_or(""))?;
                 self.write(key, json!(color))?
             }
             "enum" => {
@@ -1421,6 +1424,7 @@ impl Studio {
         self.focus.clear()
     }
     pub(crate) fn abort_drag(&mut self) {
+        self.stop_color_drag();
         self.release_flash();
         self.stop_carry();
         self.map_selection.cancel();
@@ -1566,7 +1570,16 @@ impl Studio {
                     self.field = Some(f);
                     return;
                 }
-                let v = if f.key.starts_with("pixel:") && old.is_f64() {
+                let v = if let Some(draft) = &f.color {
+                    match draft.value(&f.text) {
+                        Ok(value) => json!(value),
+                        Err(e) => {
+                            self.say(e);
+                            self.field = Some(f);
+                            return;
+                        }
+                    }
+                } else if f.key.starts_with("pixel:") && old.is_f64() {
                     let Ok(x) = f.text.trim().parse::<f64>() else {
                         self.say("Enter a number");
                         self.field = Some(f);
@@ -1710,6 +1723,10 @@ impl Studio {
             return;
         }
         if self.field.is_some() {
+            if !right && h.key.starts_with("color:") {
+                self.color_press(&h, q);
+                return;
+            }
             if h.key == "fielddrive" && h.scope == self.active {
                 self.action("fielddrive");
             } else if h.key == "done" {
@@ -1835,6 +1852,10 @@ impl Studio {
         })
     }
     pub fn motion(&mut self, q: P) {
+        if self.color_motion(q) {
+            self.at = q;
+            return;
+        }
         if self.nav.carry.is_some() || self.nav.arrange.is_some() {
             return;
         }
@@ -2062,6 +2083,7 @@ impl Studio {
     pub fn up(&mut self, q: P) {
         if self.release_flash(){self.drag=None;return}
         self.motion(q);
+        self.stop_color_drag();
         self.text_drag = None;
         let Some(d) = self.drag.take() else { return };
         let (op, x) = d.key.split_once(':').unwrap_or((&d.key, ""));

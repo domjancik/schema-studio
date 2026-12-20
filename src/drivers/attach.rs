@@ -61,9 +61,11 @@ impl Studio {
                 .map_err(|_| "Enter true or false")?;
             (Some(v) != old.as_bool()).then(|| json!(v))
         } else {
-            let color = f.text.trim();
-            scenic::color(color).map_err(|_| "Enter a hex color")?;
-            (old.as_str() != Some(color)).then(|| json!(color))
+            let color = match &f.color {
+                Some(draft) => draft.value(&f.text)?,
+                None => color_input::normalize(&f.text, old.as_str().unwrap_or(""))?,
+            };
+            (old.as_str() != Some(color.as_str())).then(|| json!(color))
         };
         self.drive_parameter(&source, value)?;
         self.field = None;

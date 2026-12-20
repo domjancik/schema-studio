@@ -974,6 +974,10 @@ impl Studio {
             }
         }
         if let Some(f) = &self.field {
+            if let Some(draft) = &f.color {
+                self.paint_color(c, f, draft);
+                return;
+            }
             let compact =
                 crate::phone::compact(self.size) || self.display.touch && self.touch_input;
             if !compact && c.hits.iter().any(|h| h.key == "done") {

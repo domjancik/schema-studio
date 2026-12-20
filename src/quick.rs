@@ -179,6 +179,7 @@ impl Studio {
         self.quick.bounds = None;
         if self.selector.is_some()
             || self.picker.is_some()
+            || self.field.as_ref().is_some_and(|f| f.color.is_some())
             || (self.field.is_some() && crate::phone::compact(self.size))
             || self.drag.as_ref().is_some_and(|d| {
                 d.moved

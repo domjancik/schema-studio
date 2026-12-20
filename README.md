@@ -26,6 +26,21 @@ Copy-Item target/release/atelier.exe Schema-Studio.exe
 
 The internal crate and existing browser storage keys retain the original identifier for compatibility. Saves in different browser origins are independent. Export a project before switching domains and reopen it at the destination.
 
+## Choosing colors
+
+Click a color value in the Inspector, a Block, or Show. Drag the hue strip, then drag right for saturation and up for brightness. The first swatch restores the original color. The second previews the draft. **Apply** or Enter sends the edit to the owning control. **Cancel** or Escape discards it. With Perform locked, Program color changes remain temporary until released.
+
+Type any of these formats in the same field. The Hex, RGB and HSV buttons convert the current value for editing.
+
+| Format | Example |
+| --- | --- |
+| Color name | `Deep Sky Blue`, `amber`, `mint` |
+| Hex | `#0bf`, `#00bfff`, `#00bfff80` |
+| RGB | `rgb(0, 191, 255)`, `0 191 255`, `rgb(0% 75% 100%)` |
+| HSV | `hsv(195°, 100%, 100%)`, `hsv 195 100 100` |
+
+Name matching ignores spaces and capitalization. Hex accepts an optional final alpha channel. Other edits preserve existing alpha. Saved colors use the engine's sRGB hex format.
+
 ## Compact keyboards
 
 Backspace and Delete both remove the selected branch. Use **Shift+M → Remove Block** to remove just one Block where supported. **I** adds an input, **Shift+I** wraps the selection and **[** or **]** moves between panels. On Mac, use **Cmd+/** for help, **Cmd+[** and **Cmd+]** for navigation, **Cmd+Z** to undo and **Cmd+Shift+Z** to redo. **Cmd+,** opens shortcut settings. Use Ctrl in place of Cmd on Windows.

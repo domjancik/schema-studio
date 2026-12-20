@@ -18,6 +18,7 @@ impl Studio {
                         h.key.starts_with("pick:")
                     } else if self.field.is_some() {
                         matches!(h.key.as_str(), "done" | "cancel" | "fielddrive")
+                            || (h.key.starts_with("color:") && !color_picker::is_drag(&h.key))
                     } else {
                         true
                     }
@@ -41,7 +42,12 @@ impl Studio {
             self.invoke(key);
             return;
         }
-        if k == "done" {
+        if k.starts_with("color:") && self.field.is_some() {
+            if let Some(h) = self.canvas.hits.iter().find(|h| h.key == k).cloned() {
+                self.color_press(&h, h.r.center());
+                self.stop_color_drag();
+            }
+        } else if k == "done" {
             self.key("enter", false)
         } else if k == "cancel" {
             self.cancel()
@@ -181,6 +187,8 @@ impl Studio {
             // Keep secrets out of phoneField's cached presentation JSON.
             if f.key=="nodeauth" {
                 Some(("edit:secret","",f.name.as_str(),false))
+            } else if let Some(color) = &f.color {
+                Some((color.input_key(), f.text.as_str(), "Color name, hex, RGB or HSV", false))
             }else{
                 Some(("edit:text", f.text.as_str(), f.name.as_str(), f.multiline()))
             }

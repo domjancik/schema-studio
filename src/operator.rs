@@ -397,7 +397,7 @@ impl Studio {
             return Err("Enter a number".into());
         }
         if matches!(k, "Color" | "Tint") && scenic::color(v.as_str().unwrap_or("")).is_err() {
-            return Err("Enter a hex color".into());
+            return Err("Choose a color or enter a name, hex, RGB or HSV".into());
         }
         let single = k
             .strip_prefix("level-")
@@ -979,6 +979,48 @@ mod show_tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         panic!("Missing playback response {:?}", s.rig.performance);
+    }
+    #[test]
+    fn custom_color_program_and_pulse_use_the_same_picker() {
+        let mut s = patch();
+        s.desk_action("all").unwrap();
+        s.desk_action("tab:2").unwrap();
+        s.action("field:op:Tint");
+        let field = s.field.as_mut().unwrap();
+        assert!(field.color.is_some());
+        field.text = "Deep Sky Blue".into();
+        s.key("enter", false);
+        assert_eq!(s.desk_read("Tint"), "#00bfff");
+        s.desk_action("pulse").unwrap();
+        s.desk_action("tab:1").unwrap();
+        let original = s.doc.authored().unwrap();
+        let depth = s.undo.len();
+        s.action("field:op:Color");
+        s.field.as_mut().unwrap().text = "rgb(999, 10, 50)".into();
+        s.key("enter", false);
+        assert!(s.field.is_some());
+        s.key("escape", false);
+        assert_eq!(s.doc.authored().unwrap(), original);
+        assert_eq!(s.undo.len(), depth);
+        s.action("field:op:Color");
+        s.field.as_mut().unwrap().text = "HSV(30°,100%,100%)".into();
+        s.key("enter", false);
+        assert_eq!(s.undo.len(), depth + 1);
+        for id in s.targets() {
+            assert_eq!(channel(&stack(&s.doc, &id).unwrap().root, "Color"), "#ff8000");
+        }
+        s.action("undo");
+        assert_eq!(s.doc.authored().unwrap(), original);
+        s.desk_action("lock").unwrap();
+        s.action("field:op:Color");
+        s.field.as_mut().unwrap().text = "rgb(5, 15, 25)".into();
+        s.key("enter", false);
+        wait_playback(&mut s, |s| {
+            s.targets().iter().all(|id| s.live_value(id, "Color") == Some(json!("#050f19")))
+        });
+        s.desk_action("cleartrim:Color").unwrap();
+        wait_playback(&mut s, |s| s.live_fields().is_none());
+        assert_eq!(s.doc.authored().unwrap(), original);
     }
     #[test]
     fn look_scope_bakes_only_selected_overrides() {

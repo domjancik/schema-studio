@@ -21,6 +21,8 @@ mod block;
 mod browser;
 mod commands;
 mod command_ui;
+mod color_input;
+mod color_picker;
 mod palette;
 mod capture;
 mod scenery;

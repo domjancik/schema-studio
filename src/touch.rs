@@ -474,7 +474,10 @@ impl Contacts {
                     if !hit.is_some_and(|h| matches!(h.key.as_str(), "map" | "orbit" | "pan")) {
                         self.last_tap = None;
                     }
-                    if let Some(target) = hit.filter(|h| h.key.starts_with("flash:")).cloned() {
+                    if let Some(target) = hit
+                        .filter(|h| h.key.starts_with("flash:") || color_picker::is_drag(&h.key))
+                        .cloned()
+                    {
                         s.down_hit(pos, false, target);
                         self.mode = Mode::Drag;
                     } else {

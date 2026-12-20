@@ -1,6 +1,7 @@
 use crate::*;
 #[derive(Clone)]
 pub enum Shape {
+    Gradient(Box2, f32, Arc<vello::peniko::Gradient>),
     Graphic(P, f32, vello::peniko::ImageBrush),
     Fill(Box2, f32, u32),
     Line(P, P, f32, u32),

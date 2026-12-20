@@ -218,7 +218,7 @@ impl Studio {
         let field = self
             .field
             .as_ref()
-            .filter(|_| c.scope == self.active && self.focus == full);
+            .filter(|f| f.color.is_none() && c.scope == self.active && self.focus == full);
         let color = if field.is_some() || active.is_some() {
             MINT
         } else {

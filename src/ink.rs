@@ -87,6 +87,21 @@ impl Ui {
         let base = self.scale;
         for op in &s.canvas.ops {
             match op {
+                crate::drawing::Shape::Gradient(r, radius, gradient) => {
+                    self.scene.fill(
+                        Fill::NonZero,
+                        self.scale,
+                        gradient.as_ref(),
+                        None,
+                        &RoundedRect::new(
+                            r.x as f64,
+                            r.y as f64,
+                            r.end().x as f64,
+                            r.end().y as f64,
+                            *radius as f64,
+                        ),
+                    )
+                }
                 crate::drawing::Shape::Graphic(pos, ratio, brush) => self.scene.draw_image(
                     brush,
                     self.scale
