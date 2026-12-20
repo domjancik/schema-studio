@@ -162,10 +162,11 @@ impl Studio {
             },
         );
         c.hit(rect(0., 0., start, TOP), "open:Projects", "Projects");
-        if self.output_state().busy() {
+        let output=self.output_state();
+        if output.busy() || !cfg!(target_arch="wasm32") && !self.node.devices_remote() {
             let q = rect(50.,25.,start-50.,TOP-25.);
             c.fill(q,0.,0x101722);
-            c.action(q,"tx:output:stop","power","Stop output",ROSE);
+            self.output_footer(c,q,&output);
         } else if self.node.previewing() || self.node.has_changes() {
             c.hit(
                 rect(50., 25., start - 50., TOP - 25.),

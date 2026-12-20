@@ -230,8 +230,6 @@ impl Studio {
         } else {
             self.patch_plan()?
         };
-        let (u, end) = self.end_patch(batch.last().unwrap());
-        let cap = self.doc.project.output.channels_per_universe as usize;
         let ids = self.targets();
         let copies = self.desk.settings["Copies"] == true;
         let mut next = self.doc.clone();
@@ -275,7 +273,13 @@ impl Studio {
                 return Ok(());
             }
         }
-        self.commit(next, "Fixtures patched")?;
+        let result = self.commit(next, "Fixtures patched");
+        self.after_patch(result, move |s| s.finish_patch_batch(&batch))
+    }
+    fn finish_patch_batch(&mut self, batch: &[Fixture]) {
+        let Some(last) = batch.last() else { return };
+        let (u, end) = self.end_patch(last);
+        let cap = self.doc.project.output.channels_per_universe as usize;
         self.group = batch.iter().map(|f| f.id.clone()).collect();
         self.desk.settings["Address"] = json!(end % cap + 1);
         self.desk.settings["Universe"] = json!(u + end / cap);
@@ -284,7 +288,6 @@ impl Studio {
         self.scroll.remove(&CONTROLS);
         self.scroll.remove(&FIXTURES);
         self.desk.tab = 1;
-        Ok(())
     }
     pub fn setup_change(&mut self, axis: usize, rotate: bool, amount: f64) -> Result<(), String> {
         if self.desk.locked {

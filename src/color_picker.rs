@@ -1,6 +1,7 @@
-//! Modal color draft. Scrubbing is local to the picker. Apply goes through
+//! Transient preview runs in EngineSession. Apply goes through
 //! the owning field's normal route (Block, Show, live control, marker, ...).
 use crate::*;
+pub(crate) mod preview;
 use color_input::{from_hsv, hex, name, normalize, parse, to_hsv};
 use vello::peniko::{Color, Gradient};
 
@@ -22,7 +23,7 @@ pub fn is_color(key: &str, text: &str) -> bool {
 pub fn is_drag(key: &str) -> bool {
     matches!(
         key,
-        "color:sv" | "color:hue" | "color:r" | "color:g" | "color:b"
+        "color:sv" | "color:hue" | "color:r" | "color:g" | "color:b" | "color:compare"
     )
 }
 
@@ -33,10 +34,12 @@ pub struct Draft {
     original: String,
     // Keep hue at zero saturation, and hue + saturation at zero value.
     hsv: [f64; 3],
-    anchor: P,
+    pub(crate) anchor: P,
     marker: bool,
     alpha_source: String,
     dragging: Option<Hit>,
+    pub(crate) pinned: bool,
+    comparing: bool,
     #[cfg(target_arch = "wasm32")]
     select: bool,
 }
@@ -50,6 +53,8 @@ impl Draft {
             marker: key == "fixture:marker_color",
             alpha_source: text.into(),
             dragging: None,
+            pinned: false,
+            comparing: false,
             #[cfg(target_arch = "wasm32")]
             select: false,
         })
@@ -201,6 +206,7 @@ impl Studio {
     pub fn stop_color_drag(&mut self) {
         if let Some(draft) = self.field.as_mut().and_then(|f| f.color.as_mut()) {
             draft.dragging = None;
+            draft.comparing = false;
         }
     }
 
@@ -220,6 +226,15 @@ impl Studio {
     pub fn color_press(&mut self, hit: &Hit, at: P) {
         let Some(f) = &mut self.field else { return };
         let Some(draft) = &mut f.color else { return };
+        if hit.key == "color:pin" {
+            draft.pinned = !draft.pinned;
+            return;
+        }
+        if hit.key == "color:compare" {
+            draft.comparing = true;
+            draft.dragging = Some(hit.clone());
+            return;
+        }
         let Some(text) = draft.update(&f.text, hit, at) else {
             return;
         };
@@ -237,8 +252,9 @@ impl Studio {
         let h = (self.size.y - 16.).clamp(90., 512.);
         let size = p(w, h);
         let center = (self.size - size) * 0.5;
-        let pos = if self.size.x < w + 120. || !d.anchor.is_finite() || d.anchor.min_element() < 0.
-        {
+        let pos = if d.pinned && self.size.x >= w + 320. {
+            p(self.size.x - w - 12., center.y)
+        } else if self.size.x < w + 120. || !d.anchor.is_finite() || d.anchor.min_element() < 0. {
             center
         } else {
             let x = if d.anchor.x > self.size.x * 0.5 {
@@ -257,6 +273,21 @@ impl Studio {
         let result = d.value(&f.text);
         let ok = result.is_ok();
         let cleared = matches!(&result, Ok(v) if v.is_empty());
+        let behind = if d.pinned {
+            c.hits
+                .iter()
+                .filter(|h| h.key.starts_with("fixturepick:") && h.scope == 0)
+                .cloned()
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        let safety = c
+            .hits
+            .iter()
+            .filter(|h| matches!(h.key.as_str(), "tx:output:stop" | "black" | "op:black"))
+            .cloned()
+            .collect::<Vec<_>>();
         c.hits.clear();
         c.scope = self.active;
         c.hit(
@@ -264,6 +295,9 @@ impl Studio {
             "body",
             "Color editor",
         );
+        c.hits.extend(behind);
+        c.hits.extend(safety);
+        c.hit(r, "body", "Color editor");
         c.fill(r.shift(p(0., 5.)).inset(-3.), 14., BG);
         c.outline(r, 12., BASE, 0x465f72);
         let body = r.inset(if h < 211. { 7. } else { 14. });
@@ -307,12 +341,20 @@ impl Studio {
             before,
             6.,
             old.unwrap_or(BG),
-            if before.has(c.at) { MINT } else { EDGE },
+            if d.comparing || before.has(c.at) {
+                MINT
+            } else {
+                EDGE
+            },
         );
         if old.is_none() {
             c.line(before.at() + p(5., 24.), before.at() + p(31., 6.), 1.3, DIM);
         }
-        c.hit(before, "color:reset", "Restore original color");
+        c.hit(
+            before,
+            "color:compare",
+            "Hold to compare with the running color",
+        );
         c.outline(
             after,
             6.,
@@ -348,6 +390,16 @@ impl Studio {
             "fixture:marker_color" => "Marker",
             "op:Tint" => "Effect tint",
             _ => "Color",
+        };
+        let heading = if d.pinned {
+            self.doc
+                .project
+                .fixtures
+                .iter()
+                .find(|f| f.id == self.doc.fixture)
+                .map_or(heading, |f| f.name.as_str())
+        } else {
+            heading
         };
         c.caption(title.part(0., -1., title.w, 16.), heading, 13., WHITE);
         let label = if cleared {
@@ -462,16 +514,31 @@ impl Studio {
         } else {
             c.right(tag, "or type a name", 11.5, DIM);
         }
-        let input = row(footer + 38., 38.);
+        let mut input = row(footer + 38., 38.);
+        input.w -= 40.;
+        c.action(
+            row(footer + 38., 38.).part(width - 34., 0., 34., 38.),
+            "color:reset",
+            "rotate-ccw",
+            "Restore original color",
+            WHITE,
+        );
         c.outline(input, 6., BG, if ok { MINT } else { ROSE });
         c.hit(input, "edit:text", "Color name, hex, RGB or HSV");
         f.editor
             .draw(c, input.inset(6.), &f.text, 15., "Name, hex, RGB or HSV");
         let hint = match &result {
             Err(e) => e.as_str(),
+            _ if d.comparing => "Comparing · release to preview",
+            _ if d.marker => "Color name, hex, RGB or HSV  ·  Clear for none",
+            _ if !self.rig.color_error.is_empty() => &self.rig.color_error,
+            _ if self.audition.is_some() && self.output_state().busy() => {
+                "Live output · Apply to keep"
+            }
+            _ if d.pinned => "Apply to keep · pick a fixture to switch",
+            _ if self.audition.is_some() => "Stage preview · Apply to keep",
             _ if mode == "color:rgb" => "RGB channels from 0 to 255",
             _ if mode == "color:hsv" => "Hue 0–360°  ·  Saturation and value 0–100%",
-            _ if d.marker => "Color name, hex, RGB or HSV  ·  Clear for none",
             _ => "Type a name, hex, RGB or HSV",
         };
         c.caption(
@@ -480,8 +547,23 @@ impl Studio {
             11.7,
             if ok { DIM } else { ROSE },
         );
-        let actions = row(footer + 106., 36.);
-        let half = (width - 8.) / 2.;
+        let mut actions = row(footer + 106., 36.);
+        if self.pin_color_available(f) {
+            c.action(
+                actions.part(0., 0., 36., 36.),
+                "color:pin",
+                "pin",
+                if d.pinned {
+                    "Unpin picker"
+                } else {
+                    "Keep picker open"
+                },
+                if d.pinned { MINT } else { WHITE },
+            );
+            actions.x += 42.;
+            actions.w -= 42.;
+        }
+        let half = (actions.w - 8.) / 2.;
         c.btn(actions.part(0., 0., half, 36.), "cancel", "Cancel", false);
         let apply = actions.part(half + 8., 0., half, 36.);
         if ok {

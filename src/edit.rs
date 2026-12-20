@@ -310,6 +310,7 @@ pub struct Studio {
     pub popup: Option<Popup>,
     pub(crate) repatch: Option<crate::repatch::Review>,
     pub field: Option<Field>,
+    pub(crate) audition: Option<String>,
     pub scroll: BTreeMap<u32, f32>,
     pub layer_pages: BTreeMap<u32, usize>,
     pub browser: crate::browser::Browser,
@@ -425,6 +426,7 @@ impl Studio {
             popup: None,
             repatch: None,
             field: None,
+            audition: None,
             scroll: BTreeMap::new(),
             layer_pages: Default::default(),
             browser: Default::default(),
@@ -577,6 +579,7 @@ impl Studio {
         if crate::transport::replaces_project(what) {
             self.stop_output("Project changed");
         }
+        let patch = self.guard_patch(&next, what, None)?;
         self.check_capture_layout(&next.project);
         if self.preview {
             self.serial += 1;
@@ -608,6 +611,7 @@ impl Studio {
             return Ok(());
         }
         self.record_edit(&next, what)?;
+        self.queue_patch(patch);
         self.pixel.sync_drafts(&self.doc, &next);
         self.doc = next;
         self.repair_group();
@@ -627,6 +631,19 @@ impl Studio {
     }
     pub fn history_step(&mut self, redo: bool) {
         self.desk.confirm = None;
+        let patch = if (self.output_state().busy() || self.live_armed())
+            && let Some((d, t)) = self.steps(redo, 1).pop()
+        {
+            match self.guard_patch(&d, &t, Some(redo)) {
+                Ok(plan) => plan,
+                Err(e) => {
+                    self.say(e);
+                    return;
+                }
+            }
+        } else {
+            None
+        };
         let old = self.doc.fixture.clone();
         let change = match self.step_local(redo) {
             Ok(v) => v,
@@ -636,6 +653,7 @@ impl Studio {
             }
         };
         if let Some((mut d, t)) = change {
+            self.queue_patch(patch);
             if crate::transport::replaces_project(&t) {
                 self.stop_output("Project changed");
             }

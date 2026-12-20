@@ -169,7 +169,6 @@ impl Studio {
             })
         {
             self.scenery.capture_floor = self.serial + 1;
-            self.stop_output("Patch changed");
         }
     }
     pub fn pose(&self, j: usize) -> Pose<'_> {

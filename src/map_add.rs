@@ -467,7 +467,7 @@ impl Studio {
                 let (f, _) = plan(&self.doc.project, d)?;
                 let choice = d.choice.clone();
                 let add = d.edit.is_none();
-                self.edit(
+                let result = self.edit(
                     if add {
                         "Fixture added"
                     } else {
@@ -495,17 +495,18 @@ impl Studio {
                         }
                         Ok(())
                     },
-                )?;
-                if add {
-                    self.group.clear();
-                    self.folded.clear();
-                    self.pan = P::ZERO;
-                    self.layer_pages.clear();
-                }
-                self.placement.last = Some(choice);
-                self.placement.draft = None;
-                self.focus.clear();
-                return Ok(());
+                );
+                return self.after_patch(result, move |s| {
+                    if add {
+                        s.group.clear();
+                        s.folded.clear();
+                        s.pan = P::ZERO;
+                        s.layer_pages.clear();
+                    }
+                    s.placement.last = Some(choice);
+                    s.placement.draft = None;
+                    s.focus.clear();
+                });
             }
             _ => return Err("Unknown placement command".into()),
         }

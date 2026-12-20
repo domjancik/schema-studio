@@ -118,11 +118,120 @@ fn standalone_worker_sends_evaluated_frames_releases_blackout_and_stops_on_repat
     assert_eq!(s.doc.project, before);
     assert_eq!(s.undo.len(), undo);
     assert!(!s.doc.project.output.enabled);
-    s.transport_write("universe", json!(8)).unwrap();
+    assert!(s.transport_write("universe", json!(8)).is_err());
+    assert!(s.live_open() && s.output_state().busy());
+    s.action("tx:output:apply");
     wait_until(|| !s.output_state().busy());
     assert_eq!(rx.try_iter().last(), Some(vec![0; 512]));
     s.action("undo");
     assert!(!s.output_state().busy());
+}
+#[test]
+fn patch_review_keeps_sending_then_holds_or_zeroes_and_undo_is_reviewed() {
+    let mut s = Studio::new();
+    s.transport_write("serial", json!("FAKE")).unwrap();
+    let (tx, rx) = mpsc::channel();
+    let plan = Plan::new(&s.doc.project, s.serial).unwrap();
+    s.link.port.launch(plan, move |_| Ok(Recorder(tx))).unwrap();
+    let sample = |test: &dyn Fn(&[u8]) -> bool| {
+        let mut found = None;
+        wait_until(|| {
+            if let Ok(bytes) = rx.try_recv()
+                && test(&bytes)
+            {
+                found = Some(bytes);
+            }
+            found.is_some()
+        });
+        found.unwrap()
+    };
+    sample(&|x| x[..3].iter().any(|&v| v > 0));
+    s.edit("Position", |d| {
+        d.project.fixtures[0].position[1] += 0.2;
+        d.project.fixtures[0].pixel_reverse = true;
+        Ok(())
+    })
+    .unwrap();
+    assert!(s.output_state().busy() && !s.live_open());
+    let serial = s.serial;
+    let edit = |s: &mut Studio| {
+        s.edit("Move patch", |d| {
+            d.project.fixtures[0].address = 101;
+            Ok(())
+        })
+    };
+    assert!(edit(&mut s).is_err() && s.live_open());
+    assert_eq!(s.serial, serial);
+    assert_eq!(s.doc.project.fixtures[0].address, 1);
+    sample(&|x| x[..3].iter().any(|&v| v > 0) && x[100..103] == [0; 3]);
+    s.action("tx:output:cancel");
+    assert!(!s.live_open() && s.output_state().busy());
+    assert!(edit(&mut s).is_err());
+    s.action("tx:output:apply");
+    assert_eq!(s.doc.project.fixtures[0].address, 101);
+    assert_eq!(s.serial, serial + 1);
+    let first = sample(&|x| x[100..103].iter().any(|&v| v > 0));
+    assert_ne!(&first[..3], &[0; 3]);
+    s.action("black");
+    sample(&|x| x.iter().all(|&v| v == 0));
+    s.action("black");
+    let after = sample(&|x| x[100..103].iter().any(|&v| v > 0));
+    assert_eq!(after[..3], first[..3]);
+    s.history_step(false);
+    assert!(s.live_open());
+    assert_eq!(s.doc.project.fixtures[0].address, 101);
+    s.action("tx:output:policy");
+    s.action("tx:output:apply");
+    assert_eq!(s.doc.project.fixtures[0].address, 1);
+    sample(&|x| x[100..103] == [0; 3] && x[..3].iter().any(|&v| v > 0));
+    s.action("tx:output:auto");
+    s.history_step(true);
+    assert!(!s.live_open() && s.output_state().busy());
+    assert_eq!(s.doc.project.fixtures[0].address, 101);
+    sample(&|x| x[100..103].iter().any(|&v| v > 0));
+    s.action("tx:output:stop");
+    wait_until(|| !s.output_state().busy());
+    assert!(!s.auto_patch());
+}
+#[test]
+fn live_picker_and_batch_apply_use_evaluated_frames_only() {
+    let mut s = Studio::new();
+    for action in ["blank", "blank", "patch", "all"] {
+        s.desk_action(action).unwrap();
+    }
+    s.transport_write("serial", json!("FAKE")).unwrap();
+    let (tx, rx) = mpsc::channel();
+    let plan = Plan::new(&s.doc.project, s.serial).unwrap();
+    s.link.port.launch(plan, move |_| Ok(Recorder(tx))).unwrap();
+    let sample = |check: fn(&[u8]) -> bool| wait_until(|| rx.try_iter().any(|x| check(&x)));
+    sample(|x| x[..9].iter().all(|&v| v > 0));
+    let before = s.serial;
+    s.action("field:op:Color");
+    s.commit_text("blue");
+    s.sync_audition();
+    sample(|x| x[..9].chunks(3).all(|c| c[0] == 0 && c[1] == 0 && c[2] > 0));
+    s.action("black");
+    sample(|x| x.iter().all(|&v| v == 0));
+    s.action("black");
+    sample(|x| x[2] > 0 && x[1] == 0);
+    s.cancel();
+    sample(|x| x[..9].iter().all(|&v| v > 0));
+    assert_eq!(s.serial, before);
+    s.desk_action("tab:0").unwrap();
+    assert!(s.desk_action("patch").is_err() && s.live_open());
+    assert_eq!(s.doc.project.fixtures.len(), 3);
+    s.frame(p(1280., 800.));
+    for key in ["black", "tx:output:stop", "tx:output:apply"] {
+        assert!(s.canvas.hits.iter().any(|h| h.key == key));
+    }
+    s.action("tx:output:apply");
+    assert_eq!(s.doc.project.fixtures.len(), 6);
+    assert_eq!(s.desk.tab, 1);
+    assert_eq!(s.group.len(), 3);
+    assert_eq!(s.serial, before + 1);
+    sample(|x| x[..18].iter().all(|&v| v > 0));
+    s.action("tx:output:stop");
+    wait_until(|| !s.output_state().busy());
 }
 #[test]
 fn failed_open_does_not_retry_or_resume() {
@@ -216,7 +325,8 @@ fn transport_buttons_control_session_only_and_show_can_stop_it() {
     });
     let saved = s.doc.project.clone();
     let edits = s.undo.len();
-    s.action("tx:output:review");
+    s.action("tx:output:quick");
+    assert!(s.live_open());
     let mut bytes = [0; 530];
     assert!(socket.recv(&mut bytes).is_err());
     s.action("tx:output:confirm");
@@ -238,6 +348,15 @@ fn transport_buttons_control_session_only_and_show_can_stop_it() {
         zero = bytes[18..].iter().all(|v| *v == 0)
     }
     assert!(zero);
+    s.action("tx:output:quick");
+    wait_until(|| s.output_state().busy() && s.output_state().frames > 0);
+    assert!(!s.live_open());
+    s.action("tx:output:stop");
+    wait_until(|| !s.output_state().busy());
+    s.transport_write("target", json!("127.0.0.1:6455"))
+        .unwrap();
+    s.action("tx:output:quick");
+    assert!(s.live_open() && !s.output_state().busy());
     assert!(!s.doc.project.output.enabled);
 }
 

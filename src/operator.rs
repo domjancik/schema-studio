@@ -172,6 +172,42 @@ fn pulse(mut stack: Stack, opt: &Value, lo: f64, hi: f64) -> Result<Stack, Strin
     stack.name = "Spatial pulse".into();
     Ok(stack)
 }
+// Resolve the same branch paths used by live controls. During a composable
+// crossfade both sides receive the temporary color, leaving the fade intact.
+pub(crate) fn preview_sources(root: &Node, binding: Option<(&Node, &Pin)>) -> Vec<u64> {
+    fn collect(n: &Node, pin: Option<(&Pin, &[Value])>, out: &mut Vec<u64>) {
+        if n.behavior == FADE && n.children.len() == 2 {
+            for child in &n.children {
+                collect(child, pin, out);
+            }
+        } else if let Some((p, path)) = pin {
+            let mut node = n;
+            for step in path {
+                let next = if let Some(i) = step.as_u64() {
+                    node.children.get(i as usize)
+                } else {
+                    step.as_str().and_then(|k| node.drivers.get(k))
+                };
+                let Some(next) = next else { return };
+                node = next;
+            }
+            if node.behavior == p.behavior {
+                out.push(node.id)
+            }
+        } else if let Some(rgb) = find(n, RGB).filter(|n| !n.bypassed) {
+            out.push(rgb.id)
+        }
+    }
+    let mut ids = vec![];
+    if let Some((old, pin)) = binding {
+        if let Some(path) = live::path(target(old), pin.id) {
+            collect(root, Some((pin, &path)), &mut ids);
+        }
+    } else {
+        collect(root, None, &mut ids);
+    }
+    ids
+}
 fn target(n: &Node) -> &Node {
     if n.behavior == FADE && n.children.len() == 2 {
         target(&n.children[1])
@@ -1052,6 +1088,62 @@ mod show_tests {
                 find(&old.root, INT).unwrap().drivers
             );
         }
+    }
+    #[test]
+    fn preview_color_on_running_show_is_temporary_and_repatch_keeps_playback() {
+        let mut s = patch();
+        s.desk_action("open").unwrap();
+        s.desk_action("all").unwrap();
+        s.desk_write("Fade", json!(0.)).unwrap();
+        s.desk_action("color:ff0000").unwrap();
+        s.desk_action("capture").unwrap();
+        s.desk_action("color:0000ff").unwrap();
+        s.desk_action("capture").unwrap();
+        s.desk_action("tab:4").unwrap();
+        s.desk_action("lock").unwrap();
+        s.desk_action("go").unwrap();
+        wait_playback(&mut s, |s| {
+            s.playing_index() == Some(0) && s.rig.channels[0] > 0
+        });
+        s.desk_action("tab:1").unwrap();
+        let before = (s.serial, s.undo.len(), s.rig.snapshot_revision);
+        s.action("field:op:Color");
+        s.commit_text("lime");
+        s.sync_audition();
+        wait_playback(&mut s, |s| {
+            s.rig.channels[..9]
+                .chunks(3)
+                .all(|c| c[0] == 0 && c[1] > 0 && c[2] == 0)
+        });
+        let last = s.rig.tick;
+        s.field.as_mut().unwrap().text = "rgb(".into();
+        s.sync_audition();
+        wait_playback(&mut s, |s| s.rig.tick > last + 1);
+        assert!(s.rig.channels[1] > 0);
+        s.desk_action("go").unwrap();
+        wait_playback(&mut s, |s| s.playing_index() == Some(1));
+        s.cancel();
+        wait_playback(&mut s, |s| s.rig.channels[2] > 0 && s.rig.channels[1] == 0);
+        assert_eq!(before, (s.serial, s.undo.len(), s.rig.snapshot_revision));
+        s.desk_action("lock").unwrap();
+        s.edit("Repatch", |d| {
+            d.project.fixtures[0].address = 20;
+            Ok(())
+        })
+        .unwrap();
+        wait_playback(&mut s, |s| {
+            s.rig.revision == s.serial && s.rig.channels[21] > 0
+        });
+        assert_eq!(s.playing_index(), Some(1));
+        let before = s.doc.playback_project();
+        s.desk_action("tab:0").unwrap();
+        s.desk_action("patch").unwrap();
+        assert_eq!(s.doc.project.fixtures.len(), 6);
+        schema_rs::output_patch::plan_repatch(&before, &s.doc.playback_project()).unwrap();
+        wait_playback(&mut s, |s| {
+            s.rig.revision == s.serial && s.rig.channels[21] > 0
+        });
+        assert_eq!(s.playing_index(), Some(1));
     }
     #[test]
     fn locked_wave_program_macro_release_and_blackout() {

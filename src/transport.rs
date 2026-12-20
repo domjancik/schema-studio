@@ -2,6 +2,7 @@
 use crate::*;
 mod devices;
 mod output;
+mod live;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod sender;
 pub(crate) use devices::Devices;
@@ -16,6 +17,7 @@ pub struct Transport {
     choosing: bool,
     review: Option<output::Review>,
     notice: String,
+    live: live::Session,
 }
 
 pub(crate) fn replaces_project(name: &str) -> bool {

@@ -1,7 +1,7 @@
 //! Gesture routing. The capture engine owns all runtime values and evaluation.
 use super::*;
 use schema_rs::live::{Trim, Trims};
-fn path(n: &Node, id: u64) -> Option<Vec<Value>> {
+pub(super) fn path(n: &Node, id: u64) -> Option<Vec<Value>> {
     if n.id == id {
         return Some(vec![]);
     }

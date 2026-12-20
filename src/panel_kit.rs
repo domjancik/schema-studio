@@ -241,6 +241,11 @@ impl Studio {
         c.meter(a.part(x, 13., width, 5.), level, marker);
     }
     pub fn marker(&self, index: usize) -> u32 {
+        if let Some(f)=self.field.as_ref().filter(|f|f.key=="fixture:marker_color")
+            && self.doc.fixture_index()==Some(index)
+            && let Ok(rgb)=color_input::parse(&f.text) {
+                return rgb
+            }
         let Some(f) = self.doc.project.fixtures.get(index) else {
             return BLUE;
         };

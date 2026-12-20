@@ -59,6 +59,7 @@ impl Studio {
             self.ingest(r);
         }
         self.sync_node();
+        self.sync_audition();
         if let Some(d) = &mut self.drag {
             d.tilt *= (-dt * 12.).exp()
         }
@@ -568,7 +569,7 @@ impl Studio {
         let pending = self.node.previewing() || self.node.has_changes();
         c.action(
             badge,
-            if output.busy() { "open:Transport" } else if pending { "node:changes" } else { "open:Node" },
+            if output.busy() { "tx:output:details" } else if pending { "node:changes" } else { "open:Node" },
             if output.busy() { "cable" } else if pending { "eye" } else { "workflow" },
             label,
             if pending || output.busy() {
@@ -603,14 +604,15 @@ impl Studio {
         } else {
             default_hint.as_str()
         };
-        let left = if output.busy() || (!output.note.is_empty() && !self.node.devices_remote()) {
-            let (key, label) = if output.busy() {
-                ("tx:output:stop", if output.stopping {"Stopping…"} else {"Stop output"})
-            } else {
-                ("open:Transport", if output.failed {"Output failed"} else {"Output stopped"})
-            };
-            c.action(rect(145., h - 25., 132., 24.), key, "power", label, ROSE);
-            286.
+        let left = if output.busy() || !cfg!(target_arch="wasm32") && !self.node.devices_remote() && !pending {
+            self.output_footer(c,rect(145., h - 25., 132., 24.),&output);
+            if w >= 1120. {
+                let cfg=&self.doc.project.output;
+                let label=if output.busy() && output.rate>0. {format!("{:.1} fps", output.rate)}
+                    else if cfg.transport.is_art_net(){cfg.target.clone()}else{format!("USB · U{}",cfg.universe)};
+                c.action(rect(282.,h-25.,147.,24.),"tx:output:details","cable",&label,DIM);
+                438.
+            } else {286.}
         } else if temporary && w >= 700. && self.node.can_stop() {
             c.action(
                 rect(145., h - 25., 132., 24.),
@@ -788,6 +790,10 @@ impl Studio {
         }
     }
     fn overlay(&self, c: &mut Canvas) {
+        if self.live_open() {
+            self.paint_output_review(c);
+            return;
+        }
         if let Some(m) = &self.selector {
             c.scope = self.active;
             m.paint(c);

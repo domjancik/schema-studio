@@ -207,6 +207,7 @@ impl Studio {
         )
     }
     pub fn begin(&mut self, key: &str, name: &str, t: String) {
+        self.release_audition();
         self.field = Some(Field {
             color: color_picker::Draft::new(key, &t, self.at),
             key: key.into(),
@@ -1159,7 +1160,10 @@ impl Studio {
             }
             "drive" | "adddriver" => self.drive_parameter(&format!("prop:{x}"), None)?,
             "pindrive" => self.drive_parameter(&format!("bind:{x}"), None)?,
-            "fielddrive" => self.drive_field()?,
+            "fielddrive" => {
+                self.drive_field()?;
+                self.release_audition();
+            }
             "undrive" | "clear" => self.edit("Mapping changed", |d| {
                 let n = d.selected().ok_or("Select a Block")?;
                 if op == "undrive" {
@@ -1410,6 +1414,7 @@ impl Studio {
         Ok(())
     }
     pub fn cancel(&mut self) {
+        self.release_audition();
         if self.nav.arrange.is_some() {
             self.arrange_key("escape", false)
         }
@@ -1451,6 +1456,17 @@ impl Studio {
         self.key_event(k, ctrl, false, false, false)
     }
     pub fn key_event(&mut self, k: &str, ctrl: bool, shift: bool, alt: bool, repeat: bool) {
+        if self.live_open() {
+            if k=="escape" {self.action("tx:output:cancel");}
+            else if k=="tab" || k.starts_with("arrow") {self.navigate_key(k,ctrl,alt,shift);}
+            else if !repeat && matches!(k,"enter"|"space")
+                && (self.focus.starts_with("tx:output:") || self.focus=="black")
+                && self.canvas.hits.iter().any(|h|h.key==self.focus) {
+                let key=self.focus.clone();
+                self.action(&key);
+            }
+            return;
+        }
         let was_keyboard = self.nav.keyboard;
         self.nav.keyboard = true;
         if self.nav.carry.is_some() {
@@ -1603,9 +1619,20 @@ impl Studio {
                         }
                     }
                 };
+                let pin = f.color.as_ref().filter(|d| d.pinned).map(|d| d.anchor);
+                let applied = pin.and_then(|_| v.as_str().map(str::to_owned));
                 if let Err(e) = self.write(&f.key, v) {
                     self.say(e);
-                    self.field = Some(f)
+                    if !self.live_open() {
+                        self.field = Some(f)
+                    }
+                } else {
+                    // Publish the edit before removing the overlay so a worker
+                    // tick between jobs cannot flash the previous color.
+                    self.release_audition();
+                    if let (Some(anchor), Some(text)) = (pin, applied) {
+                        self.reopen_color(&f.key, &f.name, &text, anchor);
+                    }
                 }
                 return;
             }
@@ -1672,6 +1699,10 @@ impl Studio {
         self.down_hit(q, right, h)
     }
     pub(crate) fn down_hit(&mut self, q: P, right: bool, h: Hit) {
+        if self.live_open() {
+            if !right && (h.key.starts_with("tx:output:") || h.key=="black") { self.action(&h.key); }
+            return;
+        }
         self.nav.keyboard = false;
         if self.nav.carry.is_some() {
             self.stop_carry();
@@ -1726,6 +1757,14 @@ impl Studio {
             return;
         }
         if self.field.is_some() {
+            if matches!(h.key.as_str(),"tx:output:stop"|"black"|"op:black") {
+                self.action(&h.key);
+                return;
+            }
+            if h.key.starts_with("fixturepick:") && self.field.as_ref().and_then(|f| f.color.as_ref()).is_some_and(|d|d.pinned) {
+                self.pinned_fixture(&h.key);
+                return;
+            }
             if !right && h.key.starts_with("color:") {
                 self.color_press(&h, q);
                 return;

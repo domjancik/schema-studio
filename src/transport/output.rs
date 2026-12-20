@@ -39,11 +39,13 @@ impl State {
         }
     }
 }
-#[derive(PartialEq)]
-pub(super) struct Plan {
+#[derive(PartialEq, Clone)]
+pub(crate) struct Plan {
     pub config: OutputConfig,
     pub serial: u64,
     pub routes: BTreeMap<String, BTreeSet<u16>>,
+    pub slots: BTreeMap<(String, u16), Vec<bool>>,
+    pub held: BTreeMap<(String, u16), Vec<bool>>,
     omitted: bool,
 }
 impl Plan {
@@ -52,11 +54,16 @@ impl Plan {
         let config = p.output.clone();
         let mut routes = BTreeMap::<String, BTreeSet<u16>>::new();
         let mut omitted = false;
+        let mut slots = BTreeMap::new();
         for f in &p.fixtures {
             for span in spans(p, f)? {
                 if config.transport.is_art_net()
                     || (f.output.is_empty() && span.universe == config.universe)
                 {
+                    let mask = slots
+                        .entry((f.output.clone(), span.universe))
+                        .or_insert_with(|| vec![false; 512]);
+                    mask[span.start..span.start + span.length].fill(true);
                     routes
                         .entry(f.output.clone())
                         .or_default()
@@ -77,10 +84,12 @@ impl Plan {
             config,
             serial,
             routes,
+            slots,
+            held: Default::default(),
             omitted,
         })
     }
-    fn summary(&self) -> Vec<String> {
+    pub(super) fn summary(&self) -> Vec<String> {
         let mut lines = Vec::new();
         if self.config.transport.is_art_net() {
             for (id, universes) in &self.routes {
@@ -107,8 +116,8 @@ impl Plan {
     }
 }
 pub(super) struct Review {
-    plan: Plan,
-    until: f64,
+    pub(super) plan: Plan,
+    pub(super) until: f64,
 }
 impl Studio {
     pub(crate) fn output_state(&self) -> State {
@@ -122,12 +131,13 @@ impl Studio {
         }
     }
     pub(crate) fn stop_output(&mut self, _reason: &str) {
+        self.transport.live.stop(_reason, &self.output_state());
         self.transport.review = None;
         self.transport.notice.clear();
         #[cfg(not(target_arch = "wasm32"))]
         self.link.port.bus.stop(_reason);
     }
-    fn restriction(&self) -> Option<&'static str> {
+    pub(super) fn restriction(&self) -> Option<&'static str> {
         if cfg!(target_arch = "wasm32") {
             return Some("Use desktop for local output");
         }
@@ -160,7 +170,7 @@ impl Studio {
         }
         None
     }
-    fn reviewed_plan(&self) -> Result<Plan, String> {
+    pub(super) fn reviewed_plan(&self) -> Result<Plan, String> {
         if let Some(reason) = self.restriction() {
             return Err(reason.into());
         }
@@ -174,7 +184,12 @@ impl Studio {
     }
     pub(super) fn output_action(&mut self, k: &str) -> Result<(), String> {
         match k {
+            "quick" | "details" | "apply" | "auto" | "policy" | "next" | "prev" => {
+                self.live_action(k)
+            }
             "setup" => {
+                self.transport.live.close();
+                self.transport.review = None;
                 self.desk_action("graph")?;
                 self.show("Transport");
                 Ok(())
@@ -184,6 +199,7 @@ impl Studio {
                 Ok(())
             }
             "cancel" => {
+                self.transport.live.close();
                 self.transport.review = None;
                 Ok(())
             }
@@ -204,7 +220,7 @@ impl Studio {
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    self.link.port.start(review.plan)
+                    self.start_reviewed(review.plan)
                 }
                 #[cfg(target_arch = "wasm32")]
                 Err("Use desktop for local output".into())
@@ -248,7 +264,29 @@ impl Studio {
                 format!("{} frames sent", state.frames)
             };
             c.caption(take(23.), &line, 12., GOLD);
-            c.caption(take(23.), "Routing edits stop output", 11., DIM);
+            let on = self.auto_patch();
+            button(
+                c,
+                take(38.),
+                "tx:output:auto",
+                "workflow",
+                if on {
+                    "Auto-apply patch · On"
+                } else {
+                    "Auto-apply patch · Off"
+                },
+                if on { GOLD } else { WHITE },
+            );
+            message(
+                c,
+                take,
+                if on {
+                    "Same routes only · hold freed channels"
+                } else {
+                    "Review channel changes while live"
+                },
+                DIM,
+            );
             return false;
         }
         if let Some(reason) = self.restriction() {

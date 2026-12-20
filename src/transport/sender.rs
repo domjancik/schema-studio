@@ -26,6 +26,7 @@ struct Shared {
 }
 struct Run {
     plan: Arc<Plan>,
+    pending: Option<Arc<Plan>>,
     latest: Option<Snapshot>,
     received: Instant,
 }
@@ -38,6 +39,34 @@ impl Shared {
     }
 }
 impl Bus {
+    // Queue the route mask before submitting the edit. Only a complete evaluated
+    // frame from that edit (or a later coalesced edit) can switch the worker.
+    pub(super) fn repatch(&self, mut next: Plan, hold: bool) -> Result<(), String> {
+        let mut shared = self.shared.lock().unwrap();
+        let run = shared.run.as_mut().ok_or("Output is no longer running")?;
+        let prior = run.pending.as_ref().unwrap_or(&run.plan);
+        if prior.config != next.config {
+            return Err("Review the output destination first".into());
+        }
+        for (key, old) in &prior.slots {
+            let used = next.slots.get(key);
+            let held = prior.held.get(key);
+            let mask: Vec<_> = (0..512)
+                .map(|i| {
+                    !used.is_some_and(|m| m[i]) && (held.is_some_and(|m| m[i]) || hold && old[i])
+                })
+                .collect();
+            // Keep transmitting retired universes to enforce hold/zero and blackout.
+            next.slots
+                .entry(key.clone())
+                .or_insert_with(|| vec![false; 512]);
+            if mask.contains(&true) {
+                next.held.insert(key.clone(), mask);
+            }
+        }
+        run.pending = Some(Arc::new(next));
+        Ok(())
+    }
     pub fn state(&self) -> State {
         self.shared.lock().unwrap().state.clone()
     }
@@ -66,7 +95,12 @@ impl Bus {
             // A command may have changed the project after this evaluation.
             return;
         } else {
+            if run.pending.as_ref().is_some_and(|p| serial >= p.serial) {
+                run.plan = run.pending.take().unwrap();
+                run.latest = None;
+            }
             let mut next = Snapshot::default();
+            next.blackout = snap.blackout;
             let mut complete = true;
             for (id, universes) in &run.plan.routes {
                 let source = if id.is_empty() {
@@ -88,6 +122,9 @@ impl Bus {
                 }
             }
             if complete {
+                for (id, u) in run.plan.slots.keys() {
+                    channels(&mut next, id, *u);
+                }
                 run.latest = Some(next);
                 run.received = Instant::now();
             } else {
@@ -96,7 +133,7 @@ impl Bus {
         }
         self.wake.notify_one();
     }
-    fn next(&self, due: Instant) -> Option<Snapshot> {
+    fn next(&self, due: Instant) -> Option<(Snapshot, Arc<Plan>)> {
         let mut shared = self.shared.lock().unwrap();
         loop {
             let run = shared.run.as_mut()?;
@@ -107,7 +144,7 @@ impl Bus {
                 return None;
             }
             if now >= due && run.latest.is_some() {
-                return run.latest.take();
+                return Some((run.latest.take()?, run.plan.clone()));
             }
             let until = if now < due {
                 due.min(deadline)
@@ -117,6 +154,17 @@ impl Bus {
             shared = self.wake.wait_timeout(shared, until - now).unwrap().0;
         }
     }
+}
+fn channels<'a>(frame: &'a mut Snapshot, id: &str, u: u16) -> &'a mut Vec<u8> {
+    let universes = if id.is_empty() {
+        &mut frame.universes
+    } else {
+        frame
+            .destination_universes
+            .entry(id.to_owned())
+            .or_default()
+    };
+    universes.entry(u).or_insert_with(|| vec![0; 512])
 }
 trait Sink {
     fn write(&mut self, config: &OutputConfig, frame: &Snapshot) -> Result<(), String>;
@@ -169,7 +217,9 @@ fn send_loop<T: Sink>(
     let mut open = Some(open);
     let mut since = Instant::now();
     let mut count = 0;
-    while let Some(frame) = bus.next(due) {
+    let mut previous = Snapshot::default();
+    let mut last_plan: Option<Arc<Plan>> = None;
+    while let Some((mut frame, plan)) = bus.next(due) {
         if let Some(open) = open.take() {
             sink = Some(open(cfg)?);
             // Device discovery/open can block. Never send the stale startup frame.
@@ -178,7 +228,19 @@ fn send_loop<T: Sink>(
         if bus.shared.lock().unwrap().run.is_none() {
             break;
         }
-        if zeros.is_none() {
+        if !frame.blackout {
+            for ((id, u), mask) in &plan.held {
+                let from = channels(&mut previous, id, *u);
+                let to = channels(&mut frame, id, *u);
+                for (i, held) in mask.iter().enumerate() {
+                    if *held {
+                        to[i] = from[i];
+                    }
+                }
+            }
+        }
+        if !last_plan.as_ref().is_some_and(|p| Arc::ptr_eq(p, &plan)) {
+            last_plan = Some(plan);
             let mut packet = frame.clone();
             for bytes in packet.universes.values_mut().chain(
                 packet
@@ -194,6 +256,9 @@ fn send_loop<T: Sink>(
         if let Err(e) = sink.as_mut().unwrap().write(cfg, &frame) {
             result = Err(e);
             break;
+        }
+        if !frame.blackout {
+            previous = frame;
         }
         due = start + period;
         let mut shared = bus.shared.lock().unwrap();
@@ -246,6 +311,7 @@ impl Port {
             },
             run: Some(Run {
                 plan: plan.clone(),
+                pending: None,
                 latest: None,
                 received: Instant::now(),
             }),

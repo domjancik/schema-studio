@@ -286,12 +286,13 @@ impl Studio {
         }
         let output = self.output_state();
         let mut footer = w - 20.;
-        if output.busy() {
-            c.action(rect(w - 148.,h - 31.,138.,30.),"tx:output:stop","power","Stop output",ROSE);
+        if output.busy() || !cfg!(target_arch="wasm32") && !self.node.devices_remote() {
+            self.output_footer(c,rect(w - 148.,h - 31.,138.,30.),&output);
             footer -= 146.;
-        } else if !cfg!(target_arch="wasm32") && !self.node.devices_remote() {
-            c.action(rect(w - 148.,h - 31.,138.,30.),"tx:output:setup","cable","Set up output",MINT);
-            footer -= 146.;
+            if w>660. {
+                c.action(rect(w-259.,h-31.,105.,30.),"tx:output:details","cable","Routing",DIM);
+                footer-=111.;
+            }
         }
         if self.paused {
             c.action(

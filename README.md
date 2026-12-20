@@ -34,7 +34,9 @@ Using the header of a pinned Stack changes that pane alone. Selecting Director f
 
 ## Choosing colors
 
-Click a color value in the Inspector, a Block, or Show. Drag the hue strip, then drag right for saturation and up for brightness. The first swatch restores the original color. The second previews the draft. **Apply** or Enter sends the edit to the owning control. **Cancel** or Escape discards it. With Perform locked, Program color changes remain temporary until released.
+Click a color value in the Inspector, a Block, or Show. Drag the hue strip, then drag right for saturation and up for brightness. Valid colors preview immediately on compatible local sources. **If desktop output is already live, the lights can change before Apply.** An incomplete entry holds the last valid preview. Hold the first swatch to compare with the running source. Release it to resume previewing. The reset arrow restores the original picker value.
+
+**Apply** or Enter sends the edit to its owning control. **Cancel** or Escape returns to the current running source, even if playback advanced. With Perform locked, Program changes remain temporary until released. Pin the picker to keep it open after Apply and switch fixtures from the list. Switching drops uncommitted changes. Program and Spatial preview matching color sources on the first layer. Applying Spatial tint sets up the effect. Marker colors change the editor only. A connected remote node does not receive these local previews.
 
 Type any of these formats in the same field. The Hex, RGB and HSV buttons convert the current value for editing.
 
@@ -53,13 +55,19 @@ Backspace and Delete both remove the selected branch. Use **Shift+M → Remove B
 
 ## Standalone desktop output
 
-Open **Widgets → Transport** in the desktop application or choose **Set up output** in Show. No separate server or node is required. Disconnect any remote node before enabling local output.
+Open **Widgets → Transport** in the desktop application or choose **Routing → Transport** in Show. No separate server or node is required. Disconnect any remote node before enabling local output.
 
 1. Choose **Open DMX** and select an FTDI adapter and the universe patched to Main, or choose **Art-Net** and set the destination IP addresses and ports. USB sends one universe at up to 40 fps. Art-Net sends the patched universes of Main and named destinations at up to 44 fps.
 2. Choose **Enable output…** and review the physical destinations and universes. **Start sending** opens the sender. This can immediately change the lights. The live frame count and rate indicate successful writes to the driver or network socket. They do not confirm fixture reception.
 3. **Blackout** mutes the engine's lighting output while the sender continues running. **Pause** holds playback. **Stop output** in the editor, Transport or Show ends transmission. Studio attempts a final zero frame to each active destination. A disconnected device or unreachable receiver can retain its last state.
 
-Output permission lasts only for the running session. Changing the patch or transport, replacing a project, reopening a session, a sender error or a one-second loss of fresh evaluated frames stops output. Recheck the destinations before enabling it again. Saving, reopening and undo never arm the sender. Channel tests and debug focus require output to be off. Browser builds, isolated capture sessions and development reload sessions do not open transports.
+The footer in the editor and Show also offers **Enable output…** and **Stop output**. After a successful manual stop, **Resume output** can restart the same reviewed routing in one click during this session. Replacing or reopening the project, a sender error or a one-second loss of fresh engine frames stops output and requires review. Saving, reopening and undo never arm the sender. Channel tests and debug focus require output to be off. Browser builds, isolated capture sessions and development reload sessions do not open transports.
+
+### Editing while sending
+
+Ordinary edits such as placement keep the sender running. For a channel or model change, review the old and new patch while the old routing continues. **Discard** leaves the project untouched. **Apply live patch** switches on a complete evaluated frame. Undo and redo use the same review. Changes to transport settings, removal of the last route and changes the engine cannot apply live require **Stop & apply** and a new output review.
+
+Freed channels hold their last non-blackout values by default. Choose **Send zero** in review to clear the newly freed channels instead. Held values stay on the sender until reassignment or stop. Blackout overrides held values. The stage shows calculated output, so held values on retired channels are not visible there. In Routing or Transport, **Auto-apply** skips review for compatible changes on the same routes and universes and holds freed channels. This opt-in resets on stop.
 
 ## Open DMX
 

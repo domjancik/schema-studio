@@ -18,6 +18,54 @@ fn press(s: &mut Studio, key: &str) {
 }
 
 #[test]
+fn pin_select_compare_commit_and_cancel() {
+    let mut s = Studio::new();
+    let size = p(1440., 900.);
+    s.frame(size);
+    s.desk_action("blank").unwrap();
+    s.desk_action("blank").unwrap();
+    s.desk_action("patch").unwrap();
+    s.desk_action("open").unwrap();
+    s.desk_action("tab:1").unwrap();
+    s.desk.multi = false;
+    let ids = s
+        .doc
+        .project
+        .fixtures
+        .iter()
+        .map(|f| f.id.clone())
+        .collect::<Vec<_>>();
+    s.action(&format!("fixturepick:{}", ids[0]));
+    s.action("field:op:Color");
+    s.frame(size);
+    let serial = s.serial;
+    let depth = s.undo.len();
+    press(&mut s, "color:pin");
+    s.commit_text("coral");
+    s.frame(size);
+    assert_eq!(s.audition.as_deref(), Some("#ff7f50"));
+    let q = rect_for(&s, "color:compare").center();
+    s.down(q, false);
+    s.frame(size);
+    assert!(s.audition.is_none());
+    s.up(q);
+    s.frame(size);
+    assert_eq!(s.audition.as_deref(), Some("#ff7f50"));
+    assert_eq!((s.serial, s.undo.len()), (serial, depth));
+    press(&mut s, "done");
+    assert!(s.field.as_ref().unwrap().color.as_ref().unwrap().pinned);
+    assert_eq!(s.undo.len(), depth + 1);
+    assert_eq!(s.desk_read("Color"), "#ff7f50");
+    s.pinned_fixture(&format!("fixturepick:{}", ids[1]));
+    assert_eq!(s.doc.fixture, ids[1]);
+    assert!(s.field.is_some());
+    s.commit_text("lime");
+    s.frame(size);
+    press(&mut s, "cancel");
+    assert!(s.audition.is_none());
+    assert_eq!(s.undo.len(), depth + 1);
+}
+#[test]
 fn inline_picker_owns_text_area_and_commits_once() {
     let mut s = Studio::new();
     s.frame(p(1350., 825.));

@@ -73,6 +73,8 @@ impl Studio {
 }
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Readout {
+    #[serde(default,skip_serializing_if="String::is_empty")]
+    pub color_error: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub registry: BTreeMap<String, Vec<String>>,
     #[serde(default)]
@@ -144,6 +146,9 @@ impl Job {
     }
 }
 pub struct Mixer {
+    color_preview: Option<crate::color_picker::preview::Preview>,
+    preview_targets: Vec<schema_rs::performance::ParameterTarget>,
+    preview_show: bool,
     #[cfg(not(target_arch="wasm32"))]
     output: Option<Arc<crate::transport::sender::Bus>>,
     extras: Option<String>,
@@ -155,6 +160,39 @@ pub struct Mixer {
     watch: Option<DebugFocus>,
     read: Readout,
     last_bin: Option<u64>,
+}
+impl Mixer {
+    fn update_audition(&mut self, control: Value) {
+        self.session.clear_color_preview();
+        self.read.color_error.clear();
+        self.color_preview = serde_json::from_value(control["draft"].clone()).ok();
+        self.preview_targets.clear();
+    }
+    fn bind_audition(&mut self) {
+        let Some(draft) = &self.color_preview else {
+            return;
+        };
+        let stage = self.session.show_project();
+        if stage.is_none() && !self.preview_show && !self.preview_targets.is_empty() {
+            return;
+        }
+        let show = stage.is_some();
+        let resolved = draft.resolve(&self.live, stage.unwrap_or(&self.live), show);
+        if show == self.preview_show && resolved.as_ref().is_ok_and(|v| *v == self.preview_targets)
+        {
+            return;
+        }
+        self.session.clear_color_preview();
+        self.preview_targets.clear();
+        self.preview_show = show;
+        let result = resolved.and_then(|targets| {
+            self.session
+                .preview_colors(self.revision, show, &targets, &draft.color)?;
+            self.preview_targets = targets;
+            Ok::<_, String>(())
+        });
+        self.read.color_error = result.err().unwrap_or_default();
+    }
 }
 pub fn seed() -> Project {
     let mut doc: Project =
@@ -187,6 +225,9 @@ impl Mixer {
             output: None,
             extras: None,
             session: EngineSession::new(doc.clone()).unwrap(),
+            color_preview: None,
+            preview_targets: vec![],
+            preview_show: false,
             live: doc,
             pending_base: None,
             revision: 0,
@@ -230,7 +271,13 @@ impl Mixer {
                 changes::reconcile(base, &self.live, &mut doc);
                 original
             });
-            if let Some(cmd) = changes::plan(&self.live, &doc) {
+            // A routing transaction updates both the authored and performing
+            // graphs between evaluations. Ordinary edits still use commands.
+            let layout_changed = self.live.fixtures != doc.fixtures
+                || self.live.dmx_models != doc.dmx_models || self.live.output != doc.output;
+            if layout_changed && let Ok(plan) = schema_rs::output_patch::plan_repatch(&self.live, &doc) {
+                self.revision = self.session.apply_repatch(plan, self.revision)?;
+            } else if let Some(cmd) = changes::plan(&self.live, &doc) {
                 self.command(cmd)?;
             }
             if let Some(base) = original {
@@ -284,8 +331,14 @@ impl Mixer {
         self.watch = job.watch;
         self.views = job.views;
         self.read.revision = job.serial;
+        // Authored edits clear previews and a cue change can replace the
+        // runtime graph while retaining the same node IDs.
+        if job.project.is_some() || job.scrub.is_some() || !job.performance.is_empty() {
+            self.preview_targets.clear();
+        }
         if let Some(doc) = job.project {
-            if let Some(intent) = job.intent {
+            if let Some(intent) = job.intent.filter(|_| doc.fixtures == self.live.fixtures
+                && doc.output == self.live.output && doc.dmx_models == self.live.dmx_models) {
                 // Only the live session owns runtime state. Compare its result
                 // to the optimistic edit, especially across an adoption race.
                 if doc.authoring != self.live.authoring {
@@ -326,6 +379,10 @@ impl Mixer {
             }
         }
         for mut control in job.performance {
+            if control["action"]=="audition" {
+                self.update_audition(control);
+                continue;
+            }
             if control["action"]=="trim"{
                 self.session.adjust_live(control)?;
                 self.read.performance=self.session.performance(None)?;
@@ -394,6 +451,7 @@ impl Mixer {
         if let Some(j) = job {
             self.read.message = self.change(j).err().unwrap_or_default()
         }
+        self.bind_audition();
         let e = &mut self.session;
         let r = &mut self.read;
         if let Some(t) = &self.watch {
