@@ -1,5 +1,53 @@
 use super::*;
 
+#[test]
+fn sample_switch_freezes_the_last_color_and_resumes_the_running_input() {
+    let mut p = seed();
+    let mut root = scenic::new_node("Modify.SampleAndHold", 1).unwrap();
+    root.children
+        .push(scenic::new_node("Create.Color", 2).unwrap());
+    root.children[0]
+        .properties
+        .insert("Color".into(), json!("#ff0000"));
+    p.content.get_mut("fixture-1").unwrap()[0]
+        .as_mut()
+        .unwrap()
+        .root = root;
+    let mut mix = Mixer::new(p.clone());
+    let mut s = Studio::new();
+    s.doc = Doc::new(p);
+    s.doc.navigate(1);
+    let frame = |s: &Studio, m: &mut Mixer| {
+        let read = m.frame(
+            Some(Job {
+                project: Some(s.doc.playback_project()),
+                watch: s.doc.watch(),
+                serial: s.serial,
+                ..Default::default()
+            }),
+            0.,
+        );
+        assert_eq!(read.message, "");
+        read.channels[..3].to_vec()
+    };
+    let set_color = |s: &mut Studio, hex: &str| {
+        s.doc.navigate(2);
+        s.write("prop:Color", json!(hex)).unwrap();
+        s.doc.navigate(1);
+    };
+    assert_eq!(frame(&s, &mut mix), [255, 0, 0]);
+    set_color(&mut s, "#00ff00");
+    assert_eq!(frame(&s, &mut mix), [255, 0, 0]);
+    s.action("switch:prop:Sample");
+    assert_eq!(frame(&s, &mut mix), [0, 255, 0]);
+    s.action("switch:prop:Sample");
+    assert_eq!(frame(&s, &mut mix), [0, 255, 0]);
+    set_color(&mut s, "#0000ff");
+    assert_eq!(frame(&s, &mut mix), [0, 255, 0]);
+    s.action("switch:prop:Sample");
+    assert_eq!(frame(&s, &mut mix), [0, 0, 255]);
+}
+
 fn fade() -> Node {
     let mut root = scenic::new_node("Transition.Fade", 1).unwrap();
     root.properties.insert("Duration".into(), json!(0.1));

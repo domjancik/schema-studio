@@ -1,6 +1,6 @@
 {
   "branch": "main",
-  "revision": "15a589331438339481932ea3761fa15bba083f4a",
+  "revision": "89389908b58bf9ffc1aad5e56ffe1fa8264f7af0",
   "prefix": "",
   "files": {
     "src/artnet.rs": "556ef8cb181f09dbeea229f12df4fa5e6996ac0b82f32ccb0dcb87e2ec21a41d",
@@ -8,7 +8,7 @@
     "src/clock.rs": "50d10833e7f980e8632e2ea8131a5913b66716e228b459addd4b72e81accca5c",
     "src/dimming_clock.rs": "fe2258c58eef3ec4f4d32b616d350a6ad4e5340a7202cc5817076ec259c31bc8",
     "src/dmx_test.rs": "d4f82d7ced40f1a18977ecfd290cddd18809d7fb9b7e3a798f11ab1c3cdbc544",
-    "src/engine.rs": "659552a7bf8e43958c40517be0f1e0d145ade0e7812ccf678010ada71096674a",
+    "src/engine.rs": "955df9bedd96c2bbcf4b9a9352e91f6f56758fd8aef04b344b14cb12c2846de7",
     "src/history.rs": "b8d1f159e9e27a9f7fb45e1bb1a00550f28c7f7bfdb04533491c018775914b3e",
     "src/inputs.rs": "3edebc2f3855ed2a92d63c85ae6806168f7c433c0826e6bf11471ea1a2a4be81",
     "src/inspection.rs": "561ee3270fe4c9034dd847dffc260696c6cb23c7af03b946721a82172881414c",
@@ -19,7 +19,7 @@
     "src/model.rs": "9c8db3074f3351497577d2f5045f0f9a4e6e0e69eb792e1c3a45c2e419f55b2f",
     "src/motion.rs": "c439d1e58b402532407815b576c39f007b4ffca43a59573e58f35d72837b8b1d",
     "src/native/actions.rs": "ab1a27e33c4804b3380b0912ffc339ea33aac2418e3fa884a4245dfea1c37ca5",
-    "src/native/catalog.json": "6f3d43645f317a59471a11c90dbef0e3b70599dbf7eb19deb441c6b180d93cdc",
+    "src/native/catalog.json": "9db1fb729d1ae5a5c8b7e41cb43d0ca1fdf9d702839d936e4a43cc55c7606ebb",
     "src/native/mod.rs": "140289c19958c8715729f75193ebe0fdf275d19bc36cf6dc8ddf3c8503f12b41",
     "src/native/pixels.rs": "ec2692550dc992f79ee3239751b54c963626a01754987af7ab40fedf658b56b1",
     "src/native/providers.rs": "2e16f746226f2ebf80024490b5c73eb07960001247d0970b5c1bdd673116e05e",
@@ -37,7 +37,7 @@
     "src/plugins.rs": "2d94db94737f10fdb6516f56e9050ce47909fbeb8eafe855695fc9c4670d555f",
     "src/position_takeover.rs": "150209a804f11bc85d5364b3911b0f45207e3a76cd88586c1011c62ca46c1a43",
     "src/runtime.rs": "8366a26501543e926be43d64668bbbe8efa22d450a03dd9babedb95b308da39e",
-    "src/scenic.rs": "a16a2340e2d40170b65882a02d960e3e31e1ecedab51678dc5e721fbb92fe2e4",
+    "src/scenic.rs": "4ec4bb66ecf735810181e8b3823300f12643f9f5911ef60be0d3751307b146a8",
     "src/session.rs": "27d924840972e5824d568e6e8c4d18acafeffbe6c0b91991707d0e4428bb25e1",
     "src/session/storage.rs": "7d45548ef8cb277e693e97b812d17ceb876ef92c848060b5a3bb31f32c033482",
     "src/show.rs": "71402ca995ccea6db7b70553a4078c1b8a2fa70606a263d634611002fa500c89",
@@ -47,6 +47,6 @@
     "src/storage_formats.rs": "cd1aed8059e76b16072a3beef196a2ea5f8e64f6024b34d47d3fa79171771b18",
     "src/usage.rs": "f81de68de4fd749d0e944cba03f9c3b8bbcb2ab03e7dd53a9fd6d029d8e44fd5",
     "src/wire.rs": "32d022c60fb0fb66aee2c2057436fbbfc259ee6fb6a65bebfd24b85572cdb5c8",
-    "web/block-metadata.json": "9d26f638ecad0f6f4ee64b5daf3c766b142ae7a0d60a8d4ccb380dbb81c67774"
+    "web/block-metadata.json": "d3b18e8ee7233468b1090ea141c66aba1244a514ab1f9abe8a30064a18c39e90"
   }
 }
