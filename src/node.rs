@@ -14,6 +14,7 @@ enum Request {
     Login,
     Logout,
     Capabilities,
+    Devices,
     State,
     Send,
     Probe,
@@ -84,6 +85,7 @@ pub(crate) struct Connection {
     http: http::Http,
     pending: Option<Request>,
     capabilities: Capabilities,
+    pub(crate) devices: crate::transport::Devices,
     latest: Option<Published>,
     last_ok: f64,
     next: f64,
@@ -206,10 +208,14 @@ impl Connection {
         };
     }
     fn start(&mut self, kind: Request, body: String) {
+        if self.pending == Some(Request::Devices) && kind != Request::Devices {
+            self.devices = crate::transport::Devices::Unavailable("Scan interrupted · retry");
+        }
         let path = match kind {
             Request::Login => "login",
             Request::Logout => "portal/logout",
             Request::Capabilities => "api/capabilities",
+            Request::Devices => "api/output/devices",
             Request::State if self.compact => "api/state/compact",
             Request::State => "api/state",
             Request::Send => "api/command",
@@ -284,6 +290,7 @@ impl Connection {
         Ok(())
     }
     fn disconnect(&mut self) {
+        self.devices = Default::default();
         if self.access == Access::Portal && self.active && self.pending != Some(Request::Login) {
             self.http.cancel();
             self.following = None;
@@ -305,6 +312,24 @@ impl Connection {
         self.confirm_pull = None;
         self.proposal = None;
     }
+    pub(crate) fn devices_remote(&self) -> bool {
+        self.active
+    }
+    pub(crate) fn scan_devices(&mut self) {
+        use crate::transport::Devices;
+        if self.devices.busy() {
+            return;
+        }
+        self.devices = if !self.active {
+            Devices::local()
+        } else if self.previewing() {
+            Devices::Unavailable("Scan after live preview")
+        } else if !self.ready() {
+            Devices::Unavailable("Node not ready · retry")
+        } else {
+            Devices::Queued
+        };
+    }
     pub(crate) fn tick(&mut self) {
         if !self.active {
             return;
@@ -317,6 +342,14 @@ impl Connection {
             self.receive(kind, code, &text);
         }
         self.flush_gain();
+        if self.pending.is_none() && matches!(self.devices, crate::transport::Devices::Queued) {
+            if self.ready() && !self.previewing() {
+                self.devices = crate::transport::Devices::Reading;
+                self.start(Request::Devices, String::new());
+            } else {
+                self.devices = crate::transport::Devices::Unavailable("Node busy · retry");
+            }
+        }
         if self.active && !self.previewing() && self.pending.is_none() && now() >= self.next {
             self.start(
                 if self.failures > 0 && self.access != Access::Portal {
@@ -329,6 +362,11 @@ impl Connection {
         }
     }
     fn receive(&mut self, kind: Request, code: u16, text: &str) {
+        if kind == Request::Devices {
+            // A restricted or older discovery endpoint does not end a state session.
+            self.devices = crate::transport::Devices::remote(code, text);
+            return;
+        }
         if kind == Request::Logout {
             self.stop();
             if code != 200 {
@@ -678,6 +716,7 @@ impl Studio {
         }
     }
     pub(crate) fn sync_node(&mut self) {
+        self.node.devices.poll();
         if !self.node.active {
             return;
         }

@@ -1,6 +1,15 @@
 //! Capture-only downstream extension. Reference the original modules directly.
 #[path = "../../headless/src/bundle.rs"]
 pub mod bundle;
+// Only enumerate devices. Keep the sender private to the engine module.
+#[cfg(any(windows, target_os = "macos"))]
+#[allow(dead_code, unused_imports)]
+#[path = "../../headless/src"]
+mod usb_host {
+    pub mod open_dmx;
+}
+#[cfg(any(windows, target_os = "macos"))]
+pub use usb_host::open_dmx::devices as open_dmx_devices;
 #[path = "../../headless/src/clock.rs"]
 mod clock;
 #[path = "../../headless/src/dimming_clock.rs"]

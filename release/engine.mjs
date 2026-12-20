@@ -34,10 +34,11 @@ async function download(path) {
 async function worker() {
   while (paths.length) {
     const path=paths.pop(), file=join(root, path)
-    const body=(existing ? await readFile(file,'utf8') : await download(path)).replaceAll('\r\n','\n')
+    const missing=!existsSync(file)
+    const body=(missing ? await download(path) : await readFile(file,'utf8')).replaceAll('\r\n','\n')
     if (createHash('sha256').update(body).digest('hex') !== files[path])
       throw Error('Unexpected engine content at ' + path + '. Check the pin and move stale headless/ aside.')
-    if (!existing) {
+    if (missing) {
       await mkdir(dirname(file), {recursive:true})
       await writeFile(file,body,{flag:'wx'})
     }

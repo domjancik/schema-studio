@@ -20,6 +20,31 @@ fn connect(s: &mut Studio) -> EngineSession {
 }
 
 #[test]
+fn remote_inventory_is_independent_of_sender_support() {
+    let mut s = Studio::new();
+    let _remote = connect(&mut s);
+    let before = s.doc.project.clone();
+    s.node.pending = Some(Request::State);
+    s.node.scan_devices();
+    assert!(matches!(s.node.pending, Some(Request::State)));
+    assert!(matches!(s.node.devices, crate::transport::Devices::Queued));
+    s.node.pending = None;
+    s.node.receive(Request::Devices, 200, r#"{"open_dmx":false,"devices":[{"serial":"TEST_USB","description":"FTDI USB","device_type":3}],"error":null}"#);
+    assert!(matches!(
+        s.node.devices,
+        crate::transport::Devices::Found(_, false)
+    ));
+    assert!(s.node.devices.unique("TEST_USB"));
+    s.node.receive(Request::Devices, 404, "");
+    assert!(matches!(
+        s.node.devices,
+        crate::transport::Devices::Unavailable(_)
+    ));
+    assert!(s.node.ready());
+    assert_eq!(s.doc.project, before);
+}
+
+#[test]
 fn access_denial_stops_polling_and_discards_pending_writes() {
     for kind in [Request::Capabilities, Request::State, Request::Send] {
         for status in [401, 403] {
@@ -100,6 +125,12 @@ fn portal_login_keeps_leading_zero_cookie_origin_and_logs_out() {
             ),
             ("GET /api/preview ", 404, "", ""),
             ("GET /api/state/compact ", 200, "", state.as_str()),
+            (
+                "GET /api/output/devices ",
+                200,
+                "",
+                r#"{"open_dmx":true,"devices":[{"serial":"TEST_USB","description":"Open DMX","device_type":5}],"error":null}"#,
+            ),
             ("POST /portal/logout ", 303, "Location: /login\r\n", ""),
         ] {
             let (mut stream, _) = server.accept().unwrap();
@@ -146,12 +177,21 @@ fn portal_login_keeps_leading_zero_cookie_origin_and_logs_out() {
     assert!(s.node.ready(), "{}", s.node.error);
     assert!(s.node.writable());
     assert_eq!(s.node.credential, "test-session");
+    let before = s.doc.project.clone();
+    s.transport_action("dmx").unwrap();
+    while s.node.devices.busy() && start.elapsed() < Duration::from_secs(8) {
+        s.sync_node();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(s.node.devices.unique("TEST_USB"));
+    assert_eq!(s.doc.project, before);
     s.node_action("disconnect").unwrap();
     while s.node.active && start.elapsed() < Duration::from_secs(9) {
         s.sync_node();
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(!s.node.active && s.node.credential.is_empty() && s.node.notice.is_empty());
+    assert!(!s.node.devices.unique("TEST_USB"));
     task.join().unwrap();
 }
 

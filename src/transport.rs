@@ -1,5 +1,7 @@
 //! Edits the capture project's routing metadata. No transport is opened here.
 use crate::*;
+mod devices;
+pub(crate) use devices::Devices;
 use schema_rs::{
     model::OutputTransport,
     output_patch::{Destination, spans},
@@ -8,6 +10,7 @@ use schema_rs::{
 #[derive(Default)]
 pub struct Transport {
     selected: String,
+    choosing: bool,
 }
 
 fn route_name(id: &str) -> &str {
@@ -123,6 +126,9 @@ impl Studio {
             }
             Ok(())
         })?;
+        if k == "serial" {
+            self.transport.choosing = false;
+        }
         if k == "name" {
             self.transport.selected = text.into()
         }
@@ -140,23 +146,33 @@ impl Studio {
                 }
                 self.transport.selected = arg.into();
             }
-            "artnet" | "dmx" => {
-                if op == "dmx" {
-                    if cfg.fps > 40 {
-                        return Err("Set 40 FPS or lower for Open DMX".into());
-                    }
-                    if cfg.device.is_empty() {
-                        self.begin("tx:serial", "Open DMX device serial", String::new());
-                        return Ok(());
-                    }
+            "dmx" | "rescan" => {
+                if cfg.fps > 40 {
+                    return Err("Set 40 FPS or lower for Open DMX".into());
+                }
+                self.transport.choosing = true;
+                self.node.scan_devices();
+            }
+            "dismiss" => self.transport.choosing = false,
+            "manual" => self.begin("tx:serial", "Open DMX device serial", cfg.device.clone()),
+            "use" => {
+                if !self.node.devices.unique(arg) {
+                    return Err("Device list changed · refresh".into());
+                }
+                if cfg.device == arg && !cfg.transport.is_art_net() {
+                    self.transport.choosing = false;
+                } else {
+                    self.transport_write("serial", json!(arg))?;
+                }
+            }
+            "artnet" => {
+                self.transport.choosing = false;
+                if cfg.transport.is_art_net() {
+                    return Ok(());
                 }
                 self.edit("Change transport", |d| {
                     d.project.output.enabled = false;
-                    d.project.output.transport = if op == "dmx" {
-                        OutputTransport::OpenDmx
-                    } else {
-                        OutputTransport::ArtNet
-                    };
+                    d.project.output.transport = OutputTransport::ArtNet;
                     Ok(())
                 })?;
             }
@@ -271,6 +287,10 @@ impl Studio {
             if !net { MINT } else { WHITE },
         );
         self.value_row(c, take(56.), "tx:fps", "FPS", json!(cfg.fps));
+        if self.transport.choosing {
+            self.device_list(c, &mut take, w);
+            return y;
+        }
         if net {
             let heading = take(36.);
             let add = if w < 220. { 30. } else { 74. };
@@ -354,7 +374,7 @@ impl Studio {
                 );
             }
         } else {
-            tx_field(c, take(36.), "device", "Serial", &cfg.device);
+            self.device_summary(c, take(55.));
             tx_field(
                 c,
                 take(36.),
@@ -616,6 +636,9 @@ mod tests {
         assert!(s.transport_action("dmx").is_err());
         s.transport_write("fps", json!(40)).unwrap();
         s.transport_action("dmx").unwrap();
+        assert!(s.transport.choosing);
+        assert!(s.field.is_none());
+        s.transport_action("manual").unwrap();
         assert_eq!(s.field.take().unwrap().key, "tx:serial");
         assert!(s.doc.project.output.transport.is_art_net());
         s.transport_write("serial", json!("CAPTURE_ONLY")).unwrap();

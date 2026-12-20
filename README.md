@@ -26,6 +26,12 @@ Copy-Item target/release/atelier.exe Schema-Studio.exe
 
 The internal crate and existing browser storage keys retain the original identifier for compatibility. Saves in different browser origins are independent. Export a project before switching domains and reopen it at the destination.
 
+## Open DMX
+
+Choose **Widgets → Transport → Open DMX**. The Windows app lists FTDI adapters through the D2XX driver. With a connected node, Studio requests that node’s inventory from `GET /api/output/devices`. Browser access depends on the node's origin policy. A standalone browser cannot enumerate local USB.
+
+Select a device to set its serial in the local draft. **Refresh devices** keeps the saved choice even if disconnected. **Enter serial** works offline. An FTDI listing alone does not establish DMX compatibility. Inventory-only nodes cannot send Open DMX. Scanning and choosing a device leave hardware output off and do not reconfigure a node.
+
 ## Engine
 
 [domjancik/schema-rs](https://github.com/domjancik/schema-rs) supplies the headless sources. See [engine.lock.json](engine.lock.json) for the immutable Git revision and SHA-256 checksums of LF-normalized inputs. Move an existing headless directory aside before changing revisions. The engine-local adapter applies guarded changes for live controls and map images to Cargo build outputs. License notices for bundled dependencies are in assets.
