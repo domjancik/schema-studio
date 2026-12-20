@@ -94,6 +94,9 @@ pub mod wire;
 pub mod runtime {
     include!(concat!(env!("OUT_DIR"), "/runtime.rs"));
     impl EngineSession {
+        pub fn driven_property(&self, fixture:&str, layer:usize, node:u64, key:&str) -> Option<&serde_json::Value> {
+            self.engine.driven_property(fixture, layer, node, key)
+        }
         pub fn trims(&self) -> &crate::live::Trims { &self.engine.trims }
         pub fn adjust_live(&mut self, request: serde_json::Value) -> Result<()> {
             crate::live::adjust(&mut self.engine.trims,request)

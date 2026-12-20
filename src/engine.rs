@@ -577,6 +577,17 @@ impl Mixer {
                 );
             }
         }
+        if self.watch.as_ref().is_some_and(|w| w.fixture==DIR) {
+            r.source=DIR.into();
+            r.outputs=snap.director_nodes.iter().map(|(k,b)|(k.clone(),crate::signals::Output::capture(b))).collect();
+        } else if self.views.contains(DIR) {
+            r.extra_outputs.insert(DIR.into(),snap.director_nodes.iter().map(|(k,b)|(k.clone(),crate::signals::Output::capture(b))).collect());
+        }
+        // Read engine-resolved properties only for the active and pinned traces.
+        crate::drivers::capture(e, &self.live, &r.source, &mut r.outputs);
+        for (fixture, outputs) in &mut r.extra_outputs {
+            crate::drivers::capture(e, &self.live, fixture, outputs);
+        }
         let capture = snap
             .universes
             .get_key_value(&snap.channel_test.as_ref().map_or(0, |s| s.universe))
@@ -715,6 +726,21 @@ pub fn snapshot() -> String {
 #[cfg(test)]
 mod cadence_tests {
     use super::*;
+    #[test]
+    fn driven_values_are_from_the_engine_for_active_and_pinned_stacks() {
+        let mut m = Mixer::new(seed());
+        let mut job=Job { watch: Some(DebugFocus{fixture:"fixture-1".into(),layer:0,node:1}), ..Default::default() };
+        job.views.insert("fixture-2".into());
+        m.frame(Some(job),0.);
+        for _ in 0..4 {
+            m.frame(None,0.);
+            for (fixture,out) in [("fixture-1",&m.read.outputs),("fixture-2",&m.read.extra_outputs["fixture-2"])] {
+                let actual=&out["0/1"].driven["Value"];
+                assert_eq!(Some(actual),m.session.driven_property(fixture,0,1,"Value"));
+                assert!(actual.as_f64().is_some());
+            }
+        }
+    }
     #[test]
     fn missed_deadlines_preserve_lfo_phase_and_bound_resume() {
         let mut a = Mixer::new(seed());

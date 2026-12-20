@@ -114,7 +114,30 @@ impl Studio {
         };
         let b = r.part(right - span, 0., span, 27.);
         let label = r.part(0., 0., right - span - 5., 27.);
-        c.caption(label, name, 12.7, if driven { LILAC } else { WHITE });
+        if driven && let (Some(n), Some(k)) = (node, property) {
+            let live = self.driven_label(n, k);
+            c.caption(label.part(0., -1., label.w, 14.), name, 11.5, LILAC);
+            let line = label.part(0., 13., label.w, 15.);
+            c.caption(line, "Live", 11.8, MINT);
+            c.parameter(
+                line.part(26., 0., (line.w - 26.).clamp(1., 65.), line.h),
+                &live,
+                11.8,
+                MINT,
+                false,
+            );
+        } else {
+            c.caption(
+                label,
+                name,
+                12.7,
+                if key.starts_with("min:") {
+                    LILAC
+                } else {
+                    WHITE
+                },
+            );
+        }
         if label.has(c.at) {
             c.port_hint = Some(name.into())
         }
@@ -209,16 +232,26 @@ impl Studio {
                 format!("field:{key}")
             };
             if hot {
-                c.port_hint = Some(format!("{name}    /    {text}"))
+                c.port_hint = Some(if driven {
+                    format!("Fallback · {name}    /    {text}")
+                } else {
+                    format!("{name}    /    {text}")
+                })
             }
             c.hit(b, k, format!("{name}    {text}"))
         }
-        if slide {
+        if slide && !key.starts_with("min:") && !key.starts_with("max:") {
             let x = num.unwrap();
             let [lo, hi] = self.range(key, x);
             let level = (((x - lo) / (hi - lo)) as f32).clamp(0., 1.);
             let q = r.part(0., 28., r.w, 22.);
-            let rail = q.part(6., 9., r.w - 12., 4.);
+            let leading = if driven {
+                c.caption(q.part(0., 0., 56., q.h), "Fallback", 11.3, DIM);
+                58.
+            } else {
+                0.
+            };
+            let rail = q.part(leading + 6., 9., r.w - leading - 12., 4.);
             c.meter(rail, level, tone);
             let center = rail.at() + p(rail.w * level, 2.);
             let hot = q.has(c.at) || active.is_some();
@@ -542,14 +575,21 @@ impl Studio {
                     continue;
                 }
                 let wide = w > 228.;
-                let range = next(if wide { 56. } else { 110. });
+                let range = next(if wide { 64. } else { 96. });
+                self.range_bar(
+                    c,
+                    range.part(0., if wide { 31. } else { 63. }, w, 27.),
+                    n,
+                    &k,
+                    false,
+                );
                 let (endpoints, _) = self.displayed_range(c.scope, n, &k);
                 for (i, (tag, name)) in [("min", "From"), ("max", "To")].into_iter().enumerate() {
                     let key = format!("{tag}:{k}");
                     let area = if wide {
-                        range.part(i as f32 * (half + 6.), 0., half, 55.)
+                        range.part(i as f32 * (half + 6.), 0., half, 29.)
                     } else {
-                        range.part(0., i as f32 * 55., w, 55.)
+                        range.part(0., i as f32 * 32., w, 29.)
                     };
                     self.value_row(c, area, &key, name, json!(endpoints[i]));
                 }

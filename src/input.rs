@@ -3,6 +3,7 @@ use crate::*;
 pub struct Drag {
     pub pane: u32,
     pub layer_source: Option<crate::layers::LayerSource>,
+    pub range_track: bool,
     pub key: String,
     pub start: P,
     pub r: Box2,
@@ -135,6 +136,7 @@ impl Studio {
     pub fn range(&self, k: &str, x: f64) -> [f64; 2] {
         if let Some((op, key)) = k.split_once(':') {
             match op {
+                "min" | "max" if let Some(n) = self.doc.node() => return Self::range_domain(n, key),
                 "nodeparam" => return self.node.param_range(key, x),
                 "sample" => return self.nav.guide.host.range(key, x),
                 "pad" => return [0.,1.],
@@ -1182,6 +1184,7 @@ impl Studio {
             "slider" if operator::vertical_gain(k) => {
                 return self.execute(&format!("field:op:percent-{}", &x[3..]), source);
             }
+            "rangebar" => self.execute(&format!("field:min:{x}"),source)?,
             "field" | "slider" => {
                 let v = self.read(x);
                 if matches!(x, "groupnames" | "op:Group")
@@ -1826,6 +1829,14 @@ impl Studio {
         } else {
             h.key
         };
+        let range_track = key.starts_with("rangebar:");
+        let key = if let Some(k) = key.strip_prefix("rangebar:") {
+            let Some(n) = self.doc.node() else { return };
+            let tag = self.nearest_caret(n, k, h.r, q);
+            format!("slider:{tag}:{k}")
+        } else {
+            key
+        };
         if right && key.starts_with("pane:") {
             self.action(&key);
             return;
@@ -1882,6 +1893,7 @@ impl Studio {
         self.drag = Some(Drag {
             pane: h.pane,
             layer_source,
+            range_track,
             bounds,
             key,
             start: q,
@@ -2020,7 +2032,9 @@ impl Studio {
             "slider" => {
                 let [lo, hi] = d.bounds;
                 let range = hi - lo;
-                d.change = if operator::vertical_gain(&d.key) {
+                d.change = if d.range_track {
+                    (d.value + delta.x as f64 / (d.r.w - 16.).max(1.) as f64 * range).clamp(lo,hi)
+                } else if operator::vertical_gain(&d.key) {
                     // Keep the grab offset on the cap. Elsewhere, dragging the rail seeks directly.
                     let bottom = d.r.end().y - operator::GRIP;
                     let travel = (d.r.h - 2. * operator::GRIP).max(1.);

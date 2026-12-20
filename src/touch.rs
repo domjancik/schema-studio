@@ -293,7 +293,7 @@ impl Contacts {
             };
         }
         let held = time - self.began > 0.32;
-        let slider = key.starts_with("slider:") || key.contains(":slider:");
+        let slider = key.starts_with("slider:") || key.contains(":slider:") || key.contains("rangebar:");
         let fixed =
             key.starts_with("pane:") || key.starts_with("bar:") || key.starts_with("resize:");
         let direct = fixed
@@ -554,6 +554,33 @@ mod tests {
             .unwrap()
             .r
             .center()
+    }
+    #[test]
+    fn driven_carets_cross_and_cancel_without_changing_fallback() {
+        let (mut s, mut c)=fixture();
+        s.action("driverhome");
+        s.frame(s.size);
+        let track=s.canvas.hits.iter().find(|h|h.key=="rangebar:Value").unwrap().r;
+        let point=|x:f32,dy:f32|p(track.x+8.+x*(track.w-16.),track.center().y+dy);
+        let original=s.doc.node().unwrap().properties.clone();
+        c.contact(&mut s,1,Started,point(0.91,6.),0.);
+        c.contact(&mut s,1,Moved,point(0.3,6.),0.1);
+        c.reset(&mut s);
+        assert_eq!(s.doc.node().unwrap().driver_ranges["Value"],[0.04,0.91]);
+        assert!(s.undo.is_empty());
+        c.contact(&mut s,2,Started,point(0.04,-6.),1.);
+        c.contact(&mut s,2,Moved,point(0.98,-6.),1.1);
+        c.contact(&mut s,2,Ended,point(0.98,-6.),1.2);
+        let n=s.doc.node().unwrap();
+        assert!((n.driver_ranges["Value"][0]-0.98).abs()<0.001);
+        assert_eq!(n.driver_ranges["Value"][1],0.91);
+        assert_eq!(n.properties,original);
+        assert_eq!(s.undo.len(),1);
+        s.history_step(false);
+        s.write("max:Value",json!(0.04)).unwrap();
+        let n=s.doc.node().unwrap();
+        assert_eq!(s.nearest_caret(n,"Value",track,point(0.04,-6.)),"min");
+        assert_eq!(s.nearest_caret(n,"Value",track,point(0.04,6.)),"max");
     }
     #[test]
     fn one_finger_camera_uses_press_anchor_and_locks_direction() {

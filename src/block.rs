@@ -83,7 +83,7 @@ pub fn compact_number(x: f64) -> String {
         .trim_end_matches('.')
         .to_owned()
 }
-fn summary(n: &Node) -> String {
+fn summary(n: &Node, live: Option<&crate::signals::Output>) -> String {
     let spec = scenic::catalog().iter().find(|b| b.key == n.behavior);
     let fmt = |k: &str| {
         let v = prop(n, k);
@@ -104,6 +104,12 @@ fn summary(n: &Node) -> String {
     };
     if n.bypassed {
         return "Bypassed".into();
+    }
+    if let Some(k) = n.drivers.keys().next() {
+        let current = live
+            .and_then(|v| v.driven.get(k))
+            .map_or_else(|| "—".into(), crate::drivers::driven_text);
+        return format!("{k}  ·  {current}");
     }
     match n.behavior.as_str() {
         LOOK_MODIFIER => format!("{}× gain  ·  {} tint mix", fmt("Gain"), fmt("Tint Mix")),
@@ -297,7 +303,7 @@ pub fn face(
         if r.h >= 98. {
             c.caption(
                 r.part(pad, r.h * 0.52, r.w - pad * 2., 15.),
-                &summary(n),
+                &summary(n, live),
                 (11.5 * s).clamp(10., 14.),
                 DIM,
             );
@@ -324,10 +330,10 @@ pub fn face(
                 "Modify.Color.Dim" if !n.drivers.is_empty() => "Driver range".into(),
                 "Modify.Value.MapTo" => "Output range".into(),
                 "Create.Value.LFO" => "Waveform  ·  Seconds".into(),
-                _ => summary(n),
+                _ => summary(n, live),
             }
         } else {
-            summary(n)
+            summary(n, live)
         };
         let swatch = info.starts_with('#');
         let a = if swatch {

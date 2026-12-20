@@ -1,6 +1,8 @@
 //! Driver trees are measured alongside inputs, never spliced into the child list.
 use crate::*;
 mod attach;
+mod range;
+pub(crate) use range::{capture, driven_text};
 pub(crate) use attach::{color_driver, eligible};
 
 pub const GUTTER: f32 = 0.105;

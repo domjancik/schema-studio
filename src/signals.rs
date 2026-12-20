@@ -7,6 +7,8 @@ use schema_rs::model::Bank;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Output {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub driven: BTreeMap<String, Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -32,7 +34,7 @@ pub enum Signal {
 }
 use Signal::*;
 
-fn rgb(c: &[f64; 4]) -> u32 {
+pub(crate) fn rgb(c: &[f64; 4]) -> u32 {
     let byte = |i: usize| (c[i].clamp(0., 1.) * 255.).round() as u32;
     byte(0) << 16 | byte(1) << 8 | byte(2)
 }
@@ -132,6 +134,7 @@ impl Output {
             extra.push(Actions(b.actions.len(), names(b.actions.keys())))
         }
         Self {
+            driven: Default::default(),
             value: b.value,
             extra,
         }

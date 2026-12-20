@@ -339,7 +339,13 @@ impl Studio {
             }
             c.label(
                 line.part(0., 0., line.w - if hint { 94. } else { 0. }, 27.),
-                if self.touch_input {
+                if !hint
+                    && c.hits[first_control..]
+                        .iter()
+                        .any(|hit| hit.key.contains(":rangebar:"))
+                {
+                    "From / To   ·   Drag carets or edit numbers"
+                } else if self.touch_input {
                     "Drag or tap a value"
                 } else {
                     "Drag or click a value"

@@ -2,6 +2,10 @@
 
 Schéma Studio is the primary UI for Schéma on Windows and WebGPU. Studio starts in local capture mode. Desktop builds can send output directly. Connecting a remote node is a separate action.
 
+## Driver ranges
+
+A driven parameter shows the engine's current value in mint. The fallback is the saved value used without the driver. For numeric mappings, drag the top violet caret for **From** and the lower white caret for **To**. The mint dot follows the driven value. Cross the endpoints to invert the mapping. Click or tap a number for exact entry, or use arrow keys on the inline number controls. A dash means there is no current reading.
+
 ## Block library
 
 Use **All Blocks** in the library or inline picker to choose Favorites, Recent, Suggested or a project group. Search and category filters apply inside that list. The bookmark saves a personal favorite. Use **…** on a row to reorder favorites or add a Block to a group. Choose a group and use **Edit this group** to rename, move or remove it. Missing plugin IDs stay in the project and can be managed there. Project palette changes use normal undo, redo and project saves.

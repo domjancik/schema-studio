@@ -70,24 +70,31 @@ impl Studio {
                     b,
                     format!("owner:{}:{k}", n.id),
                     "cable",
-                    &format!("{k} · Open color driver"),
+                    &format!("{k} · {}", self.driven_label(n, k)),
                     LILAC,
                 );
                 used += 1;
                 continue;
             }
-            let w = (b.w * 0.31).min(130.);
+            let w = (b.w * 0.245).clamp(50., 130.);
             let name = b.part(0., 0., w, b.h);
-            c.icon(name.at() + p(1., 6.), "cable", 16., MINT);
-            c.label(name.part(21., 0., w - 21., b.h), k, 12., WHITE);
+            let live = self.driven_label(n, k);
+            c.icon(name.at() + p(0., 1.), "cable", 12., LILAC);
+            c.caption(name.part(14., 0., w - 14., 13.), k, 10.8, WHITE);
+            c.parameter(name.part(0., 13., w - 4., 16.), &live, 12., MINT, true);
             c.hit(
                 name,
                 format!("owner:{}:{k}", n.id),
-                format!("Open {k} driver"),
+                format!("Open {k} driver · Live {live}"),
             );
             let (range, _) = self.displayed_range(c.scope, n, k);
             let expose = self.doc.fixture != DIR;
-            let width = (b.w - w - if expose { 30. } else { 0. }) / 2.;
+            let space = b.w - w - if expose { 30. } else { 0. };
+            let width = (space * 0.31).clamp(38., 92.);
+            let track = space - 2. * width - 8.;
+            if track >= 28. {
+                self.range_bar(c, b.part(w + width + 4., 0., track, b.h), n, k, true)
+            }
             if expose {
                 self.look_button(
                     c,
@@ -100,12 +107,12 @@ impl Studio {
             for (j, (op, label)) in [("min", "From"), ("max", "To")].into_iter().enumerate() {
                 self.cell(
                     c,
-                    b.part(w + width * j as f32 + 4., 0., width - 4., b.h),
+                    b.part(w + (space - width) * j as f32, 0., width, b.h),
                     n,
                     label,
                     &format!("slider:{op}:{k}"),
                     &json!(range[j]),
-                    LILAC,
+                    if j == 0 { LILAC } else { WHITE },
                 );
             }
             used += 1;
@@ -256,12 +263,16 @@ impl Studio {
             crate::panel_kit::width(&txt, 12.5)
         };
         let mut width = (text_width + 2.).clamp(12., b.w.max(26.) * 0.52);
+        let endpoint = action.starts_with("slider:min:") || action.starts_with("slider:max:");
+        if endpoint && b.w < 76. {
+            width = (b.w - right - 3.).max(1.);
+        }
         if numeric && name == "Period" {
             // Reserve a fixed label column, even when the value changes sign.
             width = width.min((b.w - right - 51.).max(42.));
         }
         let x = b.w - right - width;
-        if field.is_none() {
+        if field.is_none() && (!endpoint || b.w >= 76.) {
             let label = if numeric && x - 10. < panel_kit::width(name, 11.7) + 1. {
                 match name {
                     "Minimum" => "Min",
@@ -292,7 +303,7 @@ impl Studio {
             };
             c.bold(b.at() + p(x, 6.), short(&txt, cap), 12.5, color);
         }
-        if let (Some(key), Some(x)) = (action.strip_prefix("slider:"), val) {
+        if !endpoint && let (Some(key), Some(x)) = (action.strip_prefix("slider:"), val) {
             let [lo, hi] = active
                 .map(|d| d.bounds)
                 .unwrap_or_else(|| Self::property_range(&n.behavior, key, x));
@@ -308,6 +319,11 @@ impl Studio {
             );
         }
         c.pop();
+        if endpoint && b.has(c.at) {
+            c.port_hint = Some(format!(
+                "{name}  ·  {txt}    /    Drag or click for exact entry"
+            ))
+        }
         c.hit(b, full, format!("{} {name} {txt}", title(&n.behavior)));
     }
 }
