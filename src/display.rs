@@ -21,6 +21,8 @@ pub struct Display {
     frames: u32,
     #[serde(skip)]
     healthy: u32,
+    #[serde(skip)]
+    slow: u32,
 }
 
 impl Default for Display {
@@ -37,6 +39,7 @@ impl Default for Display {
             elapsed: 0.,
             frames: 0,
             healthy: 0,
+            slow: 0,
         }
     }
 }
@@ -60,6 +63,7 @@ impl Display {
             self.frames = 0;
             self.elapsed = 0.;
             self.healthy = 0;
+            self.slow = 0;
             return;
         }
         self.elapsed += dt;
@@ -73,19 +77,26 @@ impl Display {
         if self.quality != 0 {
             return;
         }
-        // Drop the multisampled Stage first. Recover slowly to avoid thrashing
-        // textures when the device is just below the desired cadence.
+        // A single cold shader compilation or resize should not blur the UI.
+        // Reduce the multisampled Stage first, then require two slow windows
+        // for each UI reduction. Allow an immediate step for severe stalls.
         if self.fps < 43. {
-            self.level = (self.level + 1).min(3);
             self.healthy = 0;
+            self.slow += 1;
+            if self.level == 0 || self.slow >= 2 || self.fps < 25. {
+                self.level = (self.level + 1).min(3);
+                self.slow = 0;
+            }
         } else if self.fps > 55. {
+            self.slow = 0;
             self.healthy += 1;
-            if self.healthy >= 4 {
+            if self.healthy >= 4 || (self.fps >= 75. && self.healthy >= 2) {
                 self.level = self.level.saturating_sub(1);
                 self.healthy = 0;
             }
         } else {
             self.healthy = 0;
+            self.slow = 0;
         }
     }
 
@@ -103,12 +114,18 @@ impl Display {
             2 => 3,
             _ => self.level,
         };
-        let cap = if self.touch && self.quality != 1 {
-            // A phone in desktop mode can have a large physical canvas even
-            // at small CSS dimensions. Bound supersampling without relayout.
-            (1.8 / dpi)
+        // Desktop browsers can report touch support on ultrawide monitors.
+        // Apply the phone pixel budget only under load or in Economy, never
+        // as a ceiling on initial quality or recovery. Keep hit testing fixed.
+        let cap = if self.touch && level >= 2 {
+            let budget = (1.8 / dpi)
                 .min((1_800_000. / (phys.x * phys.y)).sqrt())
-                .min(1.)
+                .min(1.);
+            if level == 2 {
+                (1. + budget) * 0.5
+            } else {
+                budget
+            }
         } else {
             1.
         };
@@ -203,7 +220,7 @@ mod tests {
         let phys = p(2500., 1800.);
         let scale = d.update(phys, 2.5, 0.);
         let start = d.ink;
-        assert!(start < 0.7);
+        assert_eq!((start, d.scene), (1., 1.));
         for _ in 0..60 {
             assert_eq!(d.update(phys, 2.5, 0.06), scale);
         }
@@ -215,6 +232,56 @@ mod tests {
         d.quality = 1;
         assert_eq!(d.update(phys, 2.5, 0.), scale);
         assert_eq!(d.ink, 1.);
+    }
+    #[test]
+    fn touch_capable_ultrawide_starts_and_returns_to_native_pixels() {
+        let mut d = Display {
+            touch: true,
+            ..Default::default()
+        };
+        let size = p(3240., 1370.);
+        for _ in 0..240 {
+            assert_eq!(d.update(size, 1.25, 1. / 100.), 1.25);
+            assert_eq!((d.ink, d.scene), (1., 1.));
+        }
+        d.update(size, 1.25, 0.);
+        for _ in 0..60 {
+            d.update(size, 1.25, 1. / 30.);
+        }
+        assert_eq!(d.ink, 1.);
+        assert!(d.scene < 1.);
+        for _ in 0..90 {
+            d.update(size, 1.25, 1. / 30.);
+        }
+        assert!(d.ink < 1.);
+        for _ in 0..640 {
+            d.update(size, 1.25, 1. / 100.);
+        }
+        assert_eq!((d.ink, d.scene), (1., 1.));
+    }
+    #[test]
+    fn explicit_quality_stays_fixed_regardless_of_frame_time() {
+        for quality in [1, 2] {
+            let mut d = Display {
+                touch: true,
+                quality,
+                ..Default::default()
+            };
+            let size = p(1440., 3200.);
+            d.update(size, 3., 0.);
+            let initial = (d.ink, d.scene);
+            if quality == 1 {
+                assert_eq!(initial, (1., 1.));
+            } else {
+                assert!(d.ink < 0.5 && d.scene < d.ink);
+            }
+            for dt in [0.06, 0.01] {
+                for _ in 0..600 {
+                    d.update(size, 3., dt);
+                    assert_eq!((d.ink, d.scene), initial);
+                }
+            }
+        }
     }
     #[test]
     fn scale_respects_small_screens_and_fit_works_in_both_orientations() {
