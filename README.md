@@ -1,6 +1,6 @@
 # Schéma Studio
 
-A lighting and spatial programming editor for Windows and WebGPU. The editor starts in local capture mode. Connecting a remote node is a separate action.
+Schéma Studio is the primary UI for Schéma on Windows and WebGPU. The editor starts in local capture mode. Connecting a remote node is a separate action.
 
 ## Build
 
@@ -38,7 +38,19 @@ Select a device to set its serial in the local draft. **Refresh devices** keeps 
 
 ## Engine
 
-[domjancik/schema-rs](https://github.com/domjancik/schema-rs) supplies the headless sources. See [engine.lock.json](engine.lock.json) for the immutable Git revision and SHA-256 checksums of LF-normalized inputs. Move an existing headless directory aside before changing revisions. The engine-local adapter applies guarded changes for live controls and map images to Cargo build outputs. License notices for bundled dependencies are in assets.
+Develop Studio in this repository against [schema-rs main](https://github.com/domjancik/schema-rs/tree/main). For an engine extension under review, use a short-lived branch targeting main and switch back after merge.
+
+| Command | Effect |
+| --- | --- |
+| `node release/engine.mjs` | Reproduce the checked-in engine revision and verify the source hashes. |
+| `node release/engine.mjs check` | Test current engine main in an isolated directory without changing the lock or the working engine. |
+| `node release/engine.mjs update` | Run the checks and update the working dependency and lock on success. |
+
+Both development commands accept a branch name after the command. Use the Rust toolchain and WebAssembly target listed above. Each check resolves the branch once and runs Studio's native unit tests, desktop check and WebAssembly check against that commit. Review and commit [engine.lock.json](engine.lock.json) with the corresponding Studio changes. CI and release builds use the recorded commit. License notices for bundled dependencies are in assets.
+
+Studio uses the engine’s `EngineSession` and `scenic::catalog()`. The `engine-local` adapter still applies guarded changes for live controls and map images at build time. The downloaded `headless/` directory is a dependency cache. Make engine changes upstream.
+
+New fixtures derive their channel offset from the patch address. Existing explicit offsets remain in effect until you choose **Fixture setup → Use patch address**.
 
 ## Releases
 

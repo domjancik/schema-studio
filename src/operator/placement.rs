@@ -134,7 +134,7 @@ impl Studio {
                         output: String::new(),
                         marker_color: None,
                         dmx_model: None,
-                        setup_channel: 0,
+                        setup_channel: Default::default(),
                         rotation: [0., angle / 360., 0.],
                         pixel_positions: vec![[0.; 3]],
                         pixel_reverse: false,

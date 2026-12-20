@@ -8,6 +8,27 @@ fn choose(s: &mut Studio, k: &str) {
     s.place_action(k).unwrap();
 }
 #[test]
+fn new_fixtures_follow_patch_and_legacy_offsets_can_be_released() {
+    let mut s = Studio::new();
+    start(&mut s);
+    choose(&mut s, "apply");
+    let i = s.doc.fixture_index().unwrap();
+    let f = &s.doc.project.fixtures[i];
+    assert!(f.setup_channel.is_none());
+    assert!(f.address > 1);
+    let offset = usize::from(f.address - 1);
+    assert_eq!(f.channel_offset(), offset);
+    s.write("fixture:setup_channel", json!(0)).unwrap();
+    let legacy = s.doc.project.clone();
+    assert_eq!(legacy.fixtures[i].channel_offset(), 0);
+    s.action("usepatchoffset");
+    assert_eq!(s.doc.project.fixtures[i].channel_offset(), offset);
+    assert!(s.doc.project.fixtures[i].setup_channel.is_none());
+    s.action("undo");
+    assert_eq!(s.doc.project, legacy);
+}
+
+#[test]
 fn unpatched_fixture_evaluates_without_occupying_or_writing_slots() {
     let mut s = Studio::new();
     s.desk_action("blank").unwrap();

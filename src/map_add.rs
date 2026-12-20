@@ -174,7 +174,7 @@ fn plan(p: &Project, d: &Draft) -> Result<(Fixture, String), String> {
             dimmer: 1.,
             model: FixtureModel::Rgb,
             dmx_model: None,
-            setup_channel: 0,
+            setup_channel: Default::default(),
             output: String::new(),
             universe: 0,
             address: 1,

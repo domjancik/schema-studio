@@ -83,6 +83,8 @@ pub mod plugins;
 pub mod position_takeover;
 #[path = "../../headless/src/show.rs"]
 pub mod show;
+#[path = "../../headless/src/wire.rs"]
+pub mod wire;
 pub mod runtime {
     include!(concat!(env!("OUT_DIR"), "/runtime.rs"));
     impl EngineSession {

@@ -528,6 +528,7 @@ impl Studio {
             "contextedit" => self.adapt_edit()?,
             "keymove" | "keystack" | "keyinsert" | "keywrap" => self.stack_key_action(op)?,
             "nextpane" | "prevpane" => self.cycle_panel(op == "prevpane"),
+            "usepatchoffset" => self.write("fixture:setup_channel", Value::Null)?,
             "arrangeopen" => {
                 self.nav.focus = i as u32;
                 self.arrange_menu()?

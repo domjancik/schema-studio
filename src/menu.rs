@@ -42,7 +42,6 @@ pub fn category(name: &str) -> &'static str {
         "Light" => "sun",
         "Modify" => "sliders-horizontal",
         "Pick" => "pointer",
-        "Pong" => "paddles",
         "Script" => "code-xml",
         "Setup" => "settings-2",
         "Spatial" => "axis-3d",

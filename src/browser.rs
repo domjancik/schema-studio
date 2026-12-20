@@ -25,11 +25,7 @@ fn index() -> &'static [Entry] {
                 let key = b.key;
                 let name = title(key).to_lowercase();
                 let path = key.to_lowercase();
-                let group = if key.starts_with("S.Pong.") {
-                    "Pong"
-                } else {
-                    key.split('.').next().unwrap_or(key)
-                };
+                let group = key.split('.').next().unwrap_or(key);
                 let words = name
                     .split_whitespace()
                     .chain(path.split('.'))

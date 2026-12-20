@@ -20,6 +20,7 @@ fn patch(file: &str, changes: &[(&str, &str)]) {
     fs::write(Path::new(&env::var_os("OUT_DIR").unwrap()).join(file), src).unwrap();
 }
 fn main() {
+    println!("cargo:rerun-if-env-changed=STUDIO_CANDIDATE");
     patch(
         "engine.rs",
         &[

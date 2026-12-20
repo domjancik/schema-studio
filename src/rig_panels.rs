@@ -231,7 +231,10 @@ impl Studio {
                         field!("address", "Address");
                     }
                 }
-                field!("setup_channel", "Setup channel");
+                if f.setup_channel.is_some() {
+                    field!("setup_channel", "Legacy channel offset");
+                    c.action(next!(32.), "usepatchoffset", "link", "Use patch address", BLUE);
+                }
                 c.section(next!(28.), "lamp-ceiling", "Fixture", "");
                 self.value_row(
                     c,
