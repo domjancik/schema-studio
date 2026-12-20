@@ -210,6 +210,104 @@ impl Studio {
         self.publish(false);
         Ok(())
     }
+    pub(crate) fn open_director(&mut self) -> Result<(), String> {
+        if self.desk.open && self.desk.locked {
+            return Err("Unlock Perform to open the Director stack".into());
+        }
+        self.desk.open = false;
+        let mobile = crate::phone::compact(self.size);
+        if mobile || self.layout.kind(self.active) != Some("Stack") {
+            self.activate_view(0);
+        }
+        // Director is a project scope. Never add its ID to a fixture selection.
+        self.group.clear();
+        if self.doc.fixture != DIR {
+            self.doc.switch(DIR.into(), 0);
+            self.folded.clear();
+            self.pan = P::ZERO;
+            self.other_view.0 = P::ZERO;
+            self.show_quick(false);
+            self.sync_view();
+        }
+        if self.stack_pane().is_none() {
+            if !mobile {
+                self.layout.maximized = None;
+            }
+            if self.stack_pane().is_none() {
+                self.show("Stack");
+            }
+        }
+        if let Some(id) = self.stack_pane() {
+            self.layer_pages.remove(&id);
+            if !mobile {
+                self.raise_widget(id);
+            }
+        }
+        self.publish(false);
+        Ok(())
+    }
+
+    pub(crate) fn director_button(&self, c: &mut Canvas, r: Box2) {
+        let tone = if self.doc.fixture == DIR { MINT } else { WHITE };
+        c.action(r, "director", "clapperboard", "Director", tone);
+        if r.has(c.at) {
+            c.port_hint = Some("Open the project’s Director stack".into());
+        }
+    }
+
+    // Keep the target and Director side by side, shrinking labels before controls.
+    pub(crate) fn stack_controls(&self, c: &mut Canvas, h: Box2, end: f32, pinned: bool) {
+        let mut start = if h.w >= 236. { 95. } else { 38. };
+        if end - start >= 70. {
+            let w = if end - start >= 390. { 128. } else { 31. };
+            self.drivers_button(c, h.part(start, 6., w, 26.));
+            start += w + 5.;
+        }
+        let room = end - start - 5.;
+        if room < 24. {
+            return;
+        }
+        let reserve = if room >= 98. { 67. } else { 0. };
+        let width = match room - reserve {
+            n if n >= 86. => 86.,
+            n if n >= 61. => 61.,
+            n => n.min(31.),
+        };
+        let x = start + (room - width - 164.).max(0.);
+        self.director_button(c, h.part(x, 6., width, 26.));
+        let w = end - x - width - 10.;
+        if w < 62. {
+            return;
+        }
+        let q = h.part(end - w - 5., 6., w, 26.);
+        let layer = format!("L{}", self.doc.layer + 1);
+        let name = self
+            .doc
+            .fixture_index()
+            .map(|i| self.doc.project.fixtures[i].name.as_str());
+        let label = format!("Layers · {} / {layer}", name.unwrap_or("Director"));
+        c.outline(
+            q,
+            6.,
+            if pinned { 0x183735 } else { 0x182333 },
+            if q.has(c.at) {
+                MINT
+            } else if pinned {
+                0x35615d
+            } else {
+                EDGE
+            },
+        );
+        let tone = if pinned { MINT } else { WHITE };
+        let left = q.part(7., 0., w - 41., 26.);
+        c.caption(left, name.unwrap_or("Layers"), 12., tone);
+        c.right(q.part(w - 33., 0., 26., 26.), &layer, 12., tone);
+        if q.has(c.at) {
+            c.port_hint = Some(label.clone());
+        }
+        c.hit(q, "open:Layers", label);
+    }
+
     pub fn view_header(&self, c: &mut Canvas, h: Box2, id: u32, k: &str) {
         let pinned = self.layout.views.contains_key(&id);
         let stack = k == "Stack";
@@ -248,32 +346,14 @@ impl Studio {
             },
             if pinned { MINT } else { WHITE },
         );
-        if stack && h.w >= 203. {
-            self.drivers_button(c, h.part(0., 0., (end - 35.).max(0.), 39.));
-        }
-        let start = if stack {
-            if end >= 479. { 229. } else { 132. }
-        } else {
-            crate::panel_kit::width(k, 15.) + 51.
-        };
+        let start = crate::panel_kit::width(k, 15.) + 51.;
         let w = (end - start - 5.).min(159.);
-        if (stack || pinned) && w >= 62. {
+        if stack {
+            self.stack_controls(c, h, end, pinned);
+        } else if pinned && w >= 62. {
             let q = h.part(end - w - 5., 6., w, 26.);
-            if stack {
-                c.hit(q, "open:Layers", format!("Layers · {label}"));
-            }
-            c.outline(
-                q,
-                6.,
-                if pinned { 0x183735 } else { 0x182333 },
-                if pinned { 0x35615d } else { EDGE },
-            );
-            c.caption(
-                q.part(8., 0., w - 14., 26.),
-                &label,
-                12.,
-                if pinned { MINT } else { WHITE },
-            );
+            c.outline(q, 6., 0x183735, 0x35615d);
+            c.caption(q.part(8., 0., w - 14., 26.), &label, 12., MINT);
         }
         if pinned {
             c.fill(h.part(9., h.h - 2., (h.w - 18.).min(68.), 2.), 1., MINT);
@@ -283,6 +363,103 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn press(s: &mut Studio, pane: u32, key: &str) {
+        let q = s
+            .canvas
+            .hits
+            .iter()
+            .find(|hit| hit.pane == pane && hit.key == key)
+            .unwrap_or_else(|| panic!("Missing {key} in pane {pane}"))
+            .r
+            .center();
+        assert_eq!(s.canvas.find(q).unwrap().key, key);
+        s.down(q, false);
+        s.up(q);
+        s.frame(s.size);
+    }
+
+    #[test]
+    fn director_is_navigation_from_fixtures_and_stack() {
+        let mut s = Studio::new();
+        s.frame(p(1440., 900.));
+        let original = s.doc.project.clone();
+        let serial = s.serial;
+        let fixtures = s.layout.phone_id("Fixtures");
+        s.multi = true;
+        s.group.insert(s.doc.fixture.clone());
+        press(&mut s, fixtures, "director");
+        assert_eq!(s.doc.fixture, DIR);
+        assert!(s.group.is_empty() && s.targets().is_empty());
+        assert_eq!(s.doc.layers(), &original.director);
+        press(&mut s, fixtures, "fixturepick:fixture-2");
+        assert_eq!(s.doc.fixture, "fixture-2");
+        assert!(!s.group.contains(DIR));
+        press(&mut s, 4, "director");
+        assert_eq!(s.doc.fixture, DIR);
+        s.action("stacklayer:1");
+        let layer = s.doc.layer;
+        press(&mut s, 4, "director");
+        assert_eq!(s.doc.layer, layer);
+        assert!(s.undo.is_empty());
+        assert_eq!(s.serial, serial);
+        assert_eq!(s.doc.project, original);
+    }
+
+    #[test]
+    fn director_respects_stack_pins_and_show_lock() {
+        let mut s = Studio::new();
+        s.frame(p(1600., 1000.));
+        let other = s.layout.next;
+        s.pin_view(4, true).unwrap();
+        s.action("fixturepick:fixture-2");
+        s.frame(s.size);
+        press(&mut s, 4, "director");
+        assert_eq!(s.layout.views[&4].fixture, DIR);
+        s.activate_view(0);
+        assert_eq!(s.doc.fixture, "fixture-2");
+        s.frame(s.size);
+        press(&mut s, other, "director");
+        assert_eq!(s.doc.fixture, DIR);
+        s.action("fixturepick:fixture-3");
+        s.action("op:open");
+        s.desk.locked = true;
+        s.frame(s.size);
+        assert!(s.canvas.hits.iter().all(|h| h.key != "director"));
+        assert!(s.open_director().is_err());
+        assert_eq!(s.doc.fixture, "fixture-3");
+        s.desk.locked = false;
+        s.frame(s.size);
+        let pane = s
+            .canvas
+            .hits
+            .iter()
+            .find(|h| h.key == "director")
+            .unwrap()
+            .pane;
+        press(&mut s, pane, "director");
+        assert!(!s.desk.open);
+        assert_eq!(s.doc.fixture, DIR);
+        assert!(s.undo.is_empty());
+    }
+
+    #[test]
+    fn director_reachable_in_phone_stack_and_fixture_list() {
+        for size in [p(320., 568.), p(390., 844.), p(844., 390.)] {
+            let mut s = Studio::new();
+            s.frame(size);
+            let stack = s.layout.phone_id("Stack");
+            press(&mut s, stack, "director");
+            assert_eq!(s.doc.fixture, DIR);
+            s.action("fixturepick:fixture-2");
+            s.phone_open("Fixtures");
+            s.frame(size);
+            let list = s.layout.phone_id("Fixtures");
+            press(&mut s, list, "director");
+            assert_eq!(s.doc.fixture, DIR);
+            assert_eq!(s.stack_pane(), Some(stack));
+        }
+    }
+
     #[test]
     fn pinned_navigation_keeps_the_live_route_and_zoom() {
         let mut s = Studio::new();

@@ -145,7 +145,7 @@ impl Studio {
             }
         }
     }
-    fn stack_pane(&self) -> Option<u32> {
+    pub(crate) fn stack_pane(&self) -> Option<u32> {
         let panes = self.layout.tiles(self.size);
         panes
             .panes

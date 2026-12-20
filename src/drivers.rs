@@ -113,9 +113,8 @@ impl Studio {
             self.doc.selection = id
         }
     }
-    pub fn drivers_button(&self, c: &mut Canvas, h: Box2) {
-        let compact = h.w < 444.;
-        let b = h.part(95., 6., if compact { 31. } else { 128. }, 26.);
+    pub fn drivers_button(&self, c: &mut Canvas, b: Box2) {
+        let compact = b.w < 128.;
         let on = self.inline_drivers;
         let fg = if on { LILAC } else { DIM };
         c.outline(

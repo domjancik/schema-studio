@@ -498,6 +498,7 @@ impl Studio {
             && matches!(
                 k.split(':').next().unwrap_or(""),
                 "fixturepick"
+                    | "director"
                     | "block"
                     | "stacklayer"
                     | "layer"
@@ -968,6 +969,8 @@ impl Studio {
                 self.show_quick(false);
                 self.publish(false);
             }
+            "director" => self.open_director()?,
+            "fixturepick" if x == DIR => self.open_director()?,
             "fixturepick" => {
                 self.activate_view(0);
                 self.layer_pages.clear();

@@ -259,10 +259,12 @@ impl Studio {
                 } else {
                     77.
                 };
-            if budget >= crate::panel_kit::width(&k, 15.) {
-                c.heading(h.at() + p(37., 10.), &k, 15., WHITE);
-            } else {
-                c.caption(h.part(35., 0., budget + 2., 38.), &k, 13., WHITE);
+            if k != "Stack" || h.w >= 236. {
+                if budget >= crate::panel_kit::width(&k, 15.) {
+                    c.heading(h.at() + p(37., 10.), &k, 15., WHITE);
+                } else {
+                    c.caption(h.part(35., 0., budget + 2., 38.), &k, 13., WHITE);
+                }
             }
             c.hit(header, format!("pane:{i}"), &format!("Change or split {k}"));
             if k == "Stage" && h.w < 299. {
@@ -305,20 +307,8 @@ impl Studio {
                     v.exchange(self);
                 }
             }
-            if mobile && k == "Stack" && h.w >= 164. {
-                self.drivers_button(&mut c, h);
-            }
-            if mobile && k == "Stack" && h.w >= 264. {
-                let t = format!(
-                    "{}   /   L{}",
-                    self.doc
-                        .fixture_index()
-                        .map(|j| self.doc.project.fixtures[j].name.clone())
-                        .unwrap_or("Director".into()),
-                    self.doc.layer + 1
-                );
-                let w = (h.w - 175.).min(163.);
-                c.btn(h.part(h.w - w - 42., 6., w, 26.), "open:Layers", &t, false)
+            if mobile && k == "Stack" {
+                self.stack_controls(&mut c, h, h.w - 40., false);
             }
             if k == "Fixtures" {
                 c.action(

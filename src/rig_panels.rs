@@ -72,7 +72,9 @@ impl Studio {
                 // Keep setup and navigation in reach even when the list is hundreds of rows long.
                 let bar = r.part(12., 10., w, 28.);
                 let count = self.doc.project.fixtures.len();
-                let tools = if w >= 275. { 232. } else { w };
+                let short = r.h < 125.;
+                let columns = if short { 4 } else { 3 };
+                let tools = if !short && w >= 275. { 232. } else { w };
                 let actions = bar.part(w - tools, 0., tools, 28.);
                 if w - tools >= 39. {
                     let t = if self.group.is_empty() {
@@ -91,23 +93,39 @@ impl Studio {
                         DIM,
                     );
                 }
-                c.action(column(actions, 0, 3), "open:Map", "locate", "Map", WHITE);
+                c.action(column(actions, 0, columns), "open:Map", "locate", "Map", WHITE);
                 c.action(
-                    column(actions, 1, 3),
+                    column(actions, 1, columns),
                     "open:Fixture setup",
                     "settings-2",
                     "Setup",
                     WHITE,
                 );
                 c.action(
-                    column(actions, 2, 3),
+                    column(actions, 2, columns),
                     "led",
                     "grid-3x3",
                     "LEDs",
                     if index.is_some() { MINT } else { DIM },
                 );
-                y += 34.;
-                let list = r.part(0., 44., r.w, r.h - 44.);
+                let top = if short {
+                    self.director_button(c, column(actions, 3, columns));
+                    44.
+                } else {
+                    let row = r.part(12., 44., w, 30.);
+                    let active = self.doc.fixture == DIR;
+                    let tone = if active { MINT } else { WHITE };
+                    c.row(row, "director", active, "Open Director stack");
+                    c.icon(row.at() + p(7., 7.), "clapperboard", 16., tone);
+                    c.caption(row.part(28., 0., w - 54., 30.), "Director", 13., tone);
+                    if w > 205. {
+                        c.right(row.part(100., 0., w - 128., 30.), "Project stack", 11., DIM);
+                    }
+                    c.icon(row.at() + p(w - 21., 8.), "chevron-right", 14., tone);
+                    80.
+                };
+                y = top - offset;
+                let list = r.part(0., top, r.w, (r.h - top).max(0.));
                 c.clip(list);
                 if count == 0 {
                     c.action(next!(30.), "newfixture", "plus", "Add fixture", MINT);
@@ -347,13 +365,7 @@ impl Studio {
             "Layers" => {
                 let toolbar = next!(36.);
                 let bar = toolbar.part(0., 0., w, 30.);
-                c.action(
-                    column(bar, 0, 2),
-                    "fixturepick:__director",
-                    "clapperboard",
-                    "Director",
-                    if index.is_none() { MINT } else { WHITE },
-                );
+                self.director_button(c, column(bar, 0, 2));
                 c.action(column(bar, 1, 2), "addlayer", "plus", "Layer", MINT);
                 let layers = self.doc.layers();
                 let target =

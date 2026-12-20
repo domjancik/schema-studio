@@ -168,8 +168,18 @@ impl Studio {
             let bg = perform.as_ref().map_or(layout.selection, |g| g.selection);
             c.outline(bg, 10., BASE, EDGE);
             let r = bg.inset(14.);
+            let director = if desk.locked {
+                0.
+            } else if r.w >= 313. {
+                94.
+            } else {
+                39.
+            };
+            if director > 0. {
+                self.director_button(c, r.part(r.w - director + 8., -1., director - 8., 26.));
+            }
             c.section(
-                r.part(0., 0., r.w, 24.),
+                r.part(0., 0., r.w - director, 24.),
                 "lamp-ceiling",
                 "Selection",
                 &format!(

@@ -26,6 +26,12 @@ Copy-Item target/release/atelier.exe Schema-Studio.exe
 
 The internal crate and existing browser storage keys retain the original identifier for compatibility. Saves in different browser origins are independent. Export a project before switching domains and reopen it at the destination.
 
+## Opening the Director stack
+
+Choose **Director** in the Stack header or above the fixture list. The clapperboard icon opens Director in narrow panels. The active target turns mint. Choose a fixture to return to its stack.
+
+Using the header of a pinned Stack changes that pane alone. Selecting Director from Fixtures opens it in a Stack that follows selection. In Show, the Selection panel also offers Director when edits are unlocked.
+
 ## Choosing colors
 
 Click a color value in the Inspector, a Block, or Show. Drag the hue strip, then drag right for saturation and up for brightness. The first swatch restores the original color. The second previews the draft. **Apply** or Enter sends the edit to the owning control. **Cancel** or Escape discards it. With Perform locked, Program color changes remain temporary until released.

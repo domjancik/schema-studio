@@ -178,7 +178,12 @@ impl Studio {
             end -= 5.;
         }
         let mut start = 6.;
-        if r.w >= 505. {
+        if crate::phone::compact(self.size) && self.size.y < 500. && r.w >= 310. {
+            // Landscape phones collapse the title bar into the layer strip.
+            let width = if r.w >= 505. { 86. } else { 31. };
+            self.director_button(c, r.part(start, 4., width, 30.));
+            start += width + 5.;
+        } else if r.w >= 505. {
             c.icon(r.at() + p(12., 11.), "layers", 16., DIM);
             c.caption(r.part(34., 0., 56., h), "LAYERS", 11., DIM);
             c.hit(r.part(4., 1., 80., 36.), "open:Layers", "Open Layers");
