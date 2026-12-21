@@ -525,9 +525,10 @@ impl Studio {
                 self.grid_cell(1., 1.),
             );
             self.fit_scale = scale / self.zoom;
+            let hand = self.hand_preview(pane);
             let [unit, rh] = self.grid_cell(scale, self.zoom).to_array();
             let a = origin(r, self.pan, w, h, unit, rh);
-            let detailed = self.inline && rh >= crate::inline::MIN_H && !lift;
+            let detailed = self.inline && rh >= crate::inline::MIN_H && !lift && hand.is_none();
             if detailed && !shared_footer(r) {
                 c.clip(r.part(0., 0., r.w, r.h - 40.));
             }
@@ -548,12 +549,15 @@ impl Studio {
                 h: rh,
                 targets: vec![],
                 drag: lift,
-                targets_only: self.drag.as_ref().is_some_and(|d| d.preview.is_some()),
+                targets_only: hand.is_some() || self.drag.as_ref().is_some_and(|d| d.preview.is_some()),
                 area: r,
             };
-            if let Some(pre) = self.drag.as_ref().and_then(|d| d.preview.as_ref()) {
+            if let Some(pre) = hand.or_else(|| self.drag.as_ref().and_then(|d| d.preview.as_ref())) {
                 t.paint(c, a, root, None, &mut motion);
                 let mut folded = self.folded.clone();
+                if hand.is_some() {
+                    crate::handheld::reveal(pre, self.doc.selection, &mut folded);
+                }
                 if let Some(t) = self.drag.as_ref().and_then(|d| d.slot.as_ref()) {
                     if !t.replace {
                         folded.remove(&t.slot.owner);
@@ -603,7 +607,7 @@ impl Studio {
             } else {
                 t.paint(c, a, root, None, &mut motion)
             }
-            if !lift {
+            if !lift && hand.is_none() {
                 // The root may already be above the viewport while its output is in view.
                 let body = motion
                     .position(root.id)
@@ -671,6 +675,11 @@ impl Studio {
             })
         }
         self.motions.insert(pane, motion);
+        if self.hand_preview(pane).is_some() {
+            c.hit(r, "dial:edit-back", "Cancel move");
+            c.pop();
+            return;
+        }
         if lift {
             c.pop();
             self.drop_guides(c, r, pane, &self.slots[first_slot..]);

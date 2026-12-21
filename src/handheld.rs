@@ -1,6 +1,9 @@
 //! Studio adapter for the framework encoder and navigation actions.
 //! This is transient view state. Values and history always belong to existing controls.
 use crate::*;
+#[path = "handheld_edit.rs"]
+mod structure;
+pub(crate) use structure::reveal;
 #[cfg(test)]
 #[path = "handheld_tests.rs"]
 mod tests;
@@ -17,8 +20,9 @@ pub(crate) struct Deck {
     key: String,
     anchor: Option<(String, usize, u64, u32, bool, usize)>,
     last_child: Option<u64>,
+    edit: Option<structure::Panel>,
 }
-fn sheet(size: P, hand: bool) -> Box2 {
+pub(crate) fn sheet(size: P, hand: bool) -> Box2 {
     let mobile = phone::compact(size);
     let bottom = if mobile { phone::nav(size) } else { 42. };
     let side = size.x >= 550. && size.y < 530.;
@@ -85,10 +89,14 @@ impl Studio {
         )
     }
     pub fn close_dial(&mut self) {
+        if self.editing_hand() {
+            self.dismiss_picker();
+        }
         self.dial = Deck::default();
         self.layout.phone.handheld = false;
     }
     pub fn sync_dial(&mut self) {
+        self.check_hand_edit();
         if self.dial.open
             && (self.size.x < 290. || self.size.y < 310. || (self.dial.hand && self.desk.open))
         {
@@ -203,6 +211,16 @@ impl Studio {
         if !self.dial.open || ctrl || shift || alt || self.browser.editing {
             return false;
         }
+        if self.editing_hand() {
+            match k {
+                "escape" => self.action("dial:edit-close"),
+                "arrowleft" => self.action("dial:edit-prev"),
+                "arrowright" => self.action("dial:edit-next"),
+                "arrowup" | "arrowdown" | "-" | "=" | "," | "." => {}
+                _ => return false,
+            }
+            return true;
+        }
         let a = match k {
             "escape" => "close",
             "arrowleft" if self.dial.hand => "left",
@@ -233,6 +251,7 @@ impl Studio {
         }
         match a {
             "body" => return Ok(()),
+            k if k == "edit" || k.starts_with("edit-") => return self.hand_action(k),
             "hand" | "wheel" => {
                 if self.dial.open && self.dial.hand == (a == "hand") {
                     self.close_dial();

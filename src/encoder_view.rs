@@ -110,6 +110,10 @@ impl Studio {
         c.outline(b, 14., BASE, 0x425974);
         c.hit(b, "dial:body", "Precision controls");
         let q = b.inset(8.);
+        if self.editing_hand() {
+            self.paint_hand_edit(c, q);
+            return;
+        }
         let compact = q.h < 259. && hand;
         let header = if compact { 31. } else { 41. };
         let gap = if compact { 1. } else { 5. };
@@ -218,8 +222,22 @@ impl Studio {
         );
         let left = q.part(0., y, q.w - side - 8., ctrl_h);
         let buttons = if block {
-            let slot = ((q.w - 10.) / 5.).min(65.);
-            let b = q.part((q.w - 5. * slot) * 0.5, q.h - header, 5. * slot, header);
+            let count = if hand { 6. } else { 5. };
+            let slot = ((q.w - 4.) / count).min(65.);
+            let b = q.part(
+                (q.w - count * slot) * 0.5,
+                q.h - header,
+                count * slot,
+                header,
+            );
+            if hand {
+                c.btn(
+                    b.part(slot * 5. + 4., 0., slot - 4., header),
+                    "dial:edit",
+                    "Edit",
+                    true,
+                );
+            }
             let more = self.dial_options().len() > 1;
             arrow(
                 c,
@@ -339,7 +357,7 @@ impl Studio {
                 if node.is_some() {
                     "No dial available"
                 } else {
-                    "Choose a layer"
+                    "Edit to start"
                 },
                 13.,
                 DIM,

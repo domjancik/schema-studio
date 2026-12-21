@@ -96,6 +96,147 @@ fn handheld_picker_rejects_stale_targets_and_preserves_multiple_selection() {
     assert!(s.selector.is_none());
     assert!(s.undo.is_empty());
 }
+
+fn press(s: &mut Studio, key: &str) {
+    s.frame(s.size);
+    let r = s
+        .canvas
+        .hits
+        .iter()
+        .rev()
+        .find(|h| h.key == key)
+        .unwrap_or_else(|| panic!("missing {key}"))
+        .r;
+    assert_eq!(s.canvas.find(r.center()).unwrap().key, key);
+    let mut touch = touch::Contacts::default();
+    touch.contact(s, 1, Started, r.center(), 1.);
+    touch.contact(s, 1, Ended, r.center(), 1.09);
+}
+#[test]
+fn hand_move_previews_are_disposable_and_reorder_is_one_edit() {
+    let mut s = open();
+    s.action("dial:child");
+    s.action("duplicate");
+    let id = s.doc.selection;
+    let original = s.doc.project.clone();
+    let history = s.undo.len();
+    for size in [p(320., 568.), p(844., 390.), p(390., 844.)] {
+        s.frame(size);
+        press(&mut s, "dial:edit");
+        press(&mut s, "dial:edit-move");
+        let pane = s.stack_pane().unwrap();
+        let preview = s.hand_preview(pane).unwrap();
+        assert_eq!(preview.children[0].id, id);
+        press(&mut s, "dial:edit-next");
+        press(&mut s, "dial:edit-back");
+        press(&mut s, "dial:edit-close");
+        assert!(s.hand_preview(pane).is_none());
+        assert_eq!(s.doc.project, original);
+        assert_eq!(s.undo.len(), history);
+    }
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-move");
+    press(&mut s, "dial:edit-place");
+    assert_eq!(s.doc.root().unwrap().children[0].id, id);
+    assert_eq!(s.undo.len(), history + 1);
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-undo");
+    assert_eq!(s.doc.project, original);
+    assert!(s.dial.hand);
+}
+
+#[test]
+fn hand_insert_wrap_remove_and_restore_empty_layer() {
+    let mut s = open();
+    s.action("dial:next-layer");
+    assert!(s.doc.root().is_none());
+    let start = s.doc.project.clone();
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-input");
+    s.action("pick:Create.Color");
+    let color = s.doc.selection;
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-wrap");
+    s.action("pick:Modify.Color.Dim");
+    assert_eq!(s.doc.root().unwrap().children[0].id, color);
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-remove");
+    press(&mut s, "dial:edit-one");
+    assert_eq!(s.doc.root().unwrap().id, color);
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-remove");
+    press(&mut s, "dial:edit-branch");
+    assert!(s.doc.root().is_none());
+    assert_eq!(s.undo.len(), 4);
+    for _ in 0..4 {
+        s.action("undo")
+    }
+    assert_eq!(s.doc.project, start);
+}
+
+#[test]
+fn hand_edit_in_driver_is_scoped_and_stale_actions_are_dismissed() {
+    let mut s = open();
+    s.inline_drivers = true;
+    s.action("dial:driver");
+    let original = s.doc.project.clone();
+    let owner = s.doc.stack().unwrap().root.id;
+    let driver = s.doc.selection;
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-wrap");
+    s.action("pick:Modify.Color.Dim");
+    assert_eq!(s.doc.route.len(), 1);
+    assert_eq!(s.doc.stack().unwrap().root.id, owner);
+    assert_eq!(s.doc.root().unwrap().children[0].id, driver);
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-remove");
+    s.action("undo");
+    s.action("dial:edit-branch");
+    assert_eq!(s.doc.project, original);
+    assert!(!s.editing_hand());
+}
+
+#[test]
+fn hand_branch_and_single_have_distinct_previews_and_keep_driver_identity() {
+    let mut s = open();
+    s.action("dial:child");
+    s.action("duplicate");
+    let input = s.doc.selection;
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-wrap");
+    s.action("pick:Modify.Color.Dim");
+    let id = s.doc.selection;
+    let before = s.doc.project.clone();
+    let pane = s.stack_pane().unwrap();
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-move");
+    let n = s.hand_preview(pane).unwrap().find(id).unwrap();
+    assert_eq!(n.children[0].id, input);
+    press(&mut s, "dial:edit-single");
+    let preview = s.hand_preview(pane).unwrap().clone();
+    assert!(preview.find(id).unwrap().children.is_empty());
+    assert!(preview.children.iter().any(|n| n.id == input));
+    assert_eq!(s.doc.project, before);
+    press(&mut s, "dial:edit-place");
+    assert_eq!(s.doc.root(), Some(&preview));
+    s.action("undo");
+    assert_eq!(s.doc.project, before);
+}
+#[test]
+fn hand_exchange_retains_block_id_and_refreshes_wheel_options() {
+    let mut s = open();
+    s.action("dial:child");
+    let old = s.doc.selection;
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-exchange");
+    s.action("pick:Create.Value");
+    s.frame(s.size);
+    assert_eq!(s.doc.selection, old);
+    assert_eq!(s.doc.node().unwrap().behavior, "Create.Value");
+    assert_eq!(s.dial_target().as_deref(), Some("prop:Value"));
+    assert!(s.dial.hand && !s.editing_hand());
+}
+
 #[test]
 fn mapped_driver_endpoint_round_trip_and_undo() {
     let mut s = open();

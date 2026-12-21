@@ -202,6 +202,44 @@ impl Studio {
         }
     }
 
+    // The thumb controls address a Block by identity even when its socket is
+    // clipped or folded. Only pointer-opened pickers follow screen geometry.
+    pub(crate) fn hand_picker(&mut self, action: &str) -> Result<(), String> {
+        let pane = self.stack_pane().ok_or("Open Stack first")?;
+        let n = self.doc.node();
+        let wrap = action == "wrap";
+        let replace = action == "exchange";
+        let area = self.stack_area;
+        let target = Target {
+            pane,
+            area,
+            zone: area,
+            mark: area.center(),
+            connection: area.center(),
+            slot: Slot {
+                owner: self.doc.selection,
+                index: if wrap || replace {
+                    0
+                } else {
+                    n.map_or(0, |n| n.children.len())
+                },
+                wrap,
+            },
+            open: !wrap && !replace && n.is_none_or(|n| n.children.is_empty()),
+            receiver: n.map(Ports::for_node),
+            replace,
+        };
+        self.picker = Some(if replace {
+            Picker::exchange(target, self.time, n.ok_or("Choose a Block")?)
+        } else {
+            Picker::new(target, self.time, std::mem::take(&mut self.last_pick))
+        });
+        self.refresh_sources();
+        self.focus.clear();
+        self.last_click.1.clear();
+        Ok(())
+    }
+
     pub fn open_exchange(&mut self, id: u64) -> Result<(), String> {
         let target = self
             .slots
@@ -286,10 +324,10 @@ impl Studio {
                 } else {
                     "Block inserted"
                 };
-                let preset=select_block::preset(k,&m.filter.query);
+                let preset = select_block::preset(k, &m.filter.query);
                 self.edit(label, |doc| {
                     target.apply(doc, drivers, Some(k), 0, false)?;
-                    select_block::apply(doc,preset)
+                    select_block::apply(doc, preset)
                 })?;
                 if target.replace {
                     self.traces
@@ -335,16 +373,20 @@ impl Studio {
     }
 
     pub fn paint_picker(&mut self, c: &mut Canvas) {
+        let hand = self.editing_hand();
         let Some(m) = &mut self.picker else { return };
-        let Some(t) = self
-            .slots
-            .iter()
-            .find(|t| t.address() == m.target.address())
-        else {
-            self.dismiss_picker();
-            return;
-        };
-        m.target = t.clone();
+        if !hand {
+            let Some(t) = self
+                .slots
+                .iter()
+                .find(|t| t.address() == m.target.address())
+            else {
+                self.dismiss_picker();
+                return;
+            };
+            m.target = t.clone();
+        }
+        let t = &m.target;
         let tone = t.color();
         let at = if t.replace { t.mark } else { t.connection };
         let extra = if t.replace { 19. } else { 0. };
@@ -390,14 +432,24 @@ impl Studio {
         if b.crop(anchor).w * b.crop(anchor).h > 0. || (b.x - at.x).max(at.x - b.end().x) > 300. {
             b = crate::quick::position(self.size, anchor, p(w, full_height), &c.hits);
         }
+        if hand {
+            let deck = crate::handheld::sheet(self.size, true);
+            b.x = (deck.center().x - w * 0.5).clamp(8., (self.size.x - w - 8.).max(8.));
+            b.y = (deck.end().y - full_height).max(8.);
+            c.hit(
+                rect(0., 0., self.size.x, self.size.y),
+                "pick:close",
+                "Cancel Block picker",
+            );
+        }
         b.h = h;
         m.bounds = b;
         let a = at.clamp(b.at() + P::splat(12.), b.end() - P::splat(12.));
         let delta = a - at;
         // Keep other connectors clear of the leader on wide parents.
-        if !t.replace && delta.length() < 65. {
+        if !hand && !t.replace && delta.length() < 65. {
             c.line(at, a, 1.6, tone);
-        } else if let Some(r) = owner {
+        } else if let Some(r) = owner.filter(|_| !hand) {
             let x = if a.x < at.x { r.x } else { r.end().x };
             let end = p(x, at.y);
             if (end - a).length() < 46. {
@@ -414,7 +466,7 @@ impl Studio {
                 c.line(z, z + dir * P::Y * 7., 2., tone);
             }
         }
-        if !t.replace {
+        if !hand && !t.replace {
             symbol(c, at, t.slot.wrap, tone, 1.08, false);
         }
         let fade = if self.reduced {
@@ -550,10 +602,18 @@ impl Studio {
                 }
             }
             block::chip(c, row.at() + p(9., 5.), k, 28.);
-            c.heading(row.at() + p(45., 2.), short(&select_block::result_title(k,&m.filter.query), ((row.w-174.)/7.5) as usize), 13.6, WHITE);
+            c.heading(
+                row.at() + p(45., 2.),
+                short(
+                    &select_block::result_title(k, &m.filter.query),
+                    ((row.w - 174.) / 7.5) as usize,
+                ),
+                13.6,
+                WHITE,
+            );
             c.label(
                 row.part(45., 19., row.w - 174., 16.),
-                select_block::subtitle(k,&m.filter.query),
+                select_block::subtitle(k, &m.filter.query),
                 10.9,
                 DIM,
             );
@@ -577,7 +637,8 @@ impl Studio {
                     title(k)
                 ),
             );
-            self.browser.bookmark_button(c,row.part(row.w-30.,0.,30.,39.),k,"pick");
+            self.browser
+                .bookmark_button(c, row.part(row.w - 30., 0., 30., 39.), k, "pick");
         }
         c.pop();
         m.window.thumb(c, viewport);
