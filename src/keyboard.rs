@@ -166,11 +166,11 @@ impl Studio {
             drivers: bool,
         ) {
             all.push((n.id, parent));
-            if folded.contains(&n.id) {
-                return;
-            }
-            for child in &n.children {
-                walk(child, Some(n.id), all, folded, drivers)
+            // Folding hides inputs. Inline drivers still occupy their own columns.
+            if !folded.contains(&n.id) {
+                for child in &n.children {
+                    walk(child, Some(n.id), all, folded, drivers)
+                }
             }
             if drivers {
                 for d in n.drivers.values() {

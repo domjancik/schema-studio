@@ -450,6 +450,96 @@ fn rgb_channel_honors_opacity_and_other_components() {
     assert!(s.write("rgb:Green:Color", json!(256)).is_err());
 }
 #[test]
+fn row_navigation_crosses_deep_branches_folds_and_inline_driver_routes() {
+    let mut s = open();
+    s.inline_drivers = true;
+    s.edit("Uneven branches", |d| {
+        let mut root = scenic::new_node("Combine.Multiply", 1)?;
+        let mut left = scenic::new_node("Modify.Color.Dim", 111)?;
+        left.children.push(scenic::new_node("Create.Color", 112)?);
+        let mut right = scenic::new_node("Modify.Color.Dim", 113)?;
+        right.children.push(scenic::new_node("Create.Color", 114)?);
+        right
+            .drivers
+            .insert("Value".into(), scenic::new_node("Create.Value.LFO", 115)?);
+        root.children.push(left);
+        root.children.push(scenic::new_node("Create.Color", 116)?);
+        root.children.push(right);
+        d.set_root(Some(root))?;
+        d.selection = 112;
+        Ok(())
+    })
+    .unwrap();
+    let before = s.undo.len();
+    press(&mut s, "dial:right");
+    assert_eq!(s.doc.selection, 114);
+    press(&mut s, "dial:right");
+    assert_eq!(s.doc.route, vec![(113, "Value".into())]);
+    assert_eq!(s.doc.selection, 115);
+    s.key("arrowleft", false);
+    assert!(s.doc.route.is_empty());
+    assert_eq!(s.doc.selection, 114);
+    press(&mut s, "dial:left");
+    s.action("fold:113");
+    press(&mut s, "dial:right");
+    assert_eq!(s.doc.selection, 115);
+    press(&mut s, "dial:left");
+    assert_eq!(s.doc.selection, 112);
+    s.inline_drivers = false;
+    s.frame(s.size);
+    assert!(!s.canvas.hits.iter().any(|h| h.key == "dial:right"));
+    s.action("fold:113");
+    press(&mut s, "dial:right");
+    press(&mut s, "dial:parent");
+    assert_eq!(s.doc.selection, 113);
+    assert_eq!(s.undo.len(), before);
+}
+
+#[test]
+fn swipe_surface_is_separate_from_value_and_commits_once() {
+    let mut s = open();
+    for size in [
+        p(320., 568.),
+        p(360., 640.),
+        p(568., 320.),
+        p(390., 844.),
+        p(1280., 800.),
+    ] {
+        s.frame(size);
+        let find = |key: &str| s.canvas.hits.iter().find(|h| h.key == key).unwrap().r;
+        let value = find("dial:exact");
+        let wheel = find("dial:turn");
+        assert!(wheel.y >= value.end().y + 6.);
+        assert!(wheel.w > wheel.h && wheel.h >= 40.);
+        assert_eq!(s.canvas.find(value.center()).unwrap().key, "dial:exact");
+        assert_eq!(s.canvas.find(wheel.center()).unwrap().key, "dial:turn");
+    }
+    s.frame(p(360., 640.));
+    let r = s
+        .canvas
+        .hits
+        .iter()
+        .find(|h| h.key == "dial:turn")
+        .unwrap()
+        .r;
+    press(&mut s, "dial:turn");
+    assert!(s.field.is_none() && s.undo.is_empty());
+    let a = r.center() + p(0.44 * r.w, -0.3 * r.h);
+    let b = a - p(r.w * 0.5, 0.);
+    let mut t = touch::Contacts::default();
+    t.contact(&mut s, 1, Started, a, 1.);
+    t.contact(&mut s, 1, Moved, a - p(18., 0.), 1.05);
+    t.contact(&mut s, 1, Moved, b, 1.12);
+    assert_eq!(s.drag.as_ref().unwrap().change, 0.75);
+    assert!(s.undo.is_empty());
+    t.contact(&mut s, 1, Ended, b, 1.22);
+    assert_eq!(s.read("prop:Value"), json!(0.75));
+    assert_eq!(s.undo.len(), 1);
+    press(&mut s, "dial:exact");
+    assert_eq!(s.field.as_ref().unwrap().key, "prop:Value");
+}
+
+#[test]
 fn second_contact_cancels_turn_and_no_ghost_edit() {
     let mut s = open();
     let original = json!(s.doc.project);

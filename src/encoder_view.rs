@@ -50,55 +50,24 @@ fn pair(c: &mut Canvas, q: Box2, text: &str, key: &str, enabled: bool) {
         format!("Choose {key} · {text}"),
     );
 }
+// The value and the moving surface have separate hit boxes. Leave room
+// above the drum for a thumb, even on a short phone with browser chrome.
 fn paint_encoder(
     c: &mut Canvas,
     r: Box2,
     val: f64,
     s: Scale,
     fine: bool,
-    active: bool,
+    active: Option<&Encoder>,
     choice: Option<&str>,
     hue: bool,
 ) {
     let tone = if fine { LILAC } else { MINT };
-    let m = r.center();
-    let radius = r.w * 0.5;
-    let norm = ((val - s.min) / (s.max - s.min)).clamp(0., 1.) as f32;
-    let unit = |n: f32| P::from_angle((n * 0.75 + 0.375) * std::f32::consts::TAU);
-    c.dot(m, radius, if active { tone } else { 0x3b5064 });
-    c.dot(m, radius - 1., 0x0b121e);
-    let ticks = if choice.is_some() { s.max as usize } else { 48 };
-    for i in 0..=ticks {
-        let n = i as f32 / ticks as f32;
-        let v = unit(n);
-        c.line(
-            m + v * (radius - 5.),
-            m + v
-                * (radius
-                    - if choice.is_some() || i % 6 == 0 {
-                        14.
-                    } else {
-                        9.
-                    }),
-            if hue || choice.is_some() {
-                4.
-            } else if i % 6 == 0 {
-                2.3
-            } else {
-                1.5
-            },
-            if hue {
-                color_input::from_hsv([n as f64 * 359., 85., 100.])
-            } else if n <= norm {
-                tone
-            } else {
-                0x485870
-            },
-        );
-    }
-    c.dot(m, radius - 17., 0x233144);
-    c.dot(m, radius - 19., if active { 0x203848 } else { BASE });
-    c.dot(m + unit(norm) * (radius - 11.), 4., tone);
+    let norm = ((val - s.min) / (s.max - s.min)).clamp(0., 1.);
+    let height = (r.h * 0.33).clamp(32., 50.);
+    let display = r.part(0., 0., r.w, height);
+    let drum_h = (r.h - height - 8.).min((r.h * 0.49).clamp(44., 74.));
+    let drum = r.part(0., r.h - drum_h, r.w, drum_h);
     let t = if let Some(label) = choice {
         label.to_owned()
     } else if hue {
@@ -111,27 +80,132 @@ fn paint_encoder(
             .trim_end_matches('.')
             .to_string()
     };
-    let font = ((r.w - 35.) / width(&t, 1.).max(1.)).clamp(11., 21.);
-    center(c, r.part(5., radius - 21., r.w - 10., 30.), &t, font, WHITE);
-    center(
-        c,
-        r.part(0., radius + 8., r.w, 17.),
-        if choice.is_some() {
-            "CHOOSE"
-        } else if hue {
-            "PICK COLOR"
-        } else if fine {
-            "FINE"
-        } else {
-            "TAP TO TYPE"
-        },
-        10.,
+    let text = display.part(7., 0., display.w - 34., height - 3.);
+    c.outline(
+        display,
+        8.,
+        if display.has(c.at) { HOVER } else { 0x101926 },
+        EDGE,
+    );
+    let icon = if choice.is_some() {
+        "chevron-down"
+    } else if hue {
+        "palette"
+    } else {
+        "pencil"
+    };
+    c.icon(
+        p(display.end().x - 22., text.center().y - 7.),
+        icon,
+        14.,
         tone,
     );
+    if hue || choice.is_some() {
+        let font = (text.w / width(&t, 1.).max(1.)).clamp(11., 20.);
+        center(c, text, &t, font, WHITE);
+    } else {
+        // Reserve fractional places so the decimal doesn't move with every tick.
+        let places = if s.quantum >= 1. {
+            0
+        } else if s.quantum < 0.001 {
+            5
+        } else {
+            3
+        };
+        let sample = format!("{:.*}", places, s.min.abs().max(s.max.abs()));
+        let font = ((text.w - 2.) / readout::width(&sample, 1., true).max(1.)).clamp(12., 21.);
+        let pad = sample
+            .find('.')
+            .map_or(0., |i| readout::width(&sample[i..], font, true));
+        let point = (display.center().x + readout::width(&sample, font, true) * 0.5 - pad)
+            .min(text.end().x - pad);
+        let suffix = t
+            .find('.')
+            .map_or(0., |i| readout::width(&t[i..], font, true));
+        let w = (point - text.x + suffix + 1.)
+            .min(text.w)
+            .max((readout::width(&t, font, true) + 1.).min(text.w));
+        c.readout(text.part(0., 0., w, text.h), &t, font, WHITE, true);
+    }
+    c.hit(display, "dial:exact", format!("Edit value · {t}"));
+    let rail = display.part(8., display.h - 4., display.w - 16., 2.);
+    c.fill(rail, 1., 0x344760);
+    if hue {
+        for i in 0..36 {
+            let w = rail.w / 36.;
+            c.fill(
+                rail.part(w * i as f32, 0., w + 0.2, rail.h),
+                0.,
+                color_input::from_hsv([i as f64 * 10., 80., 95.]),
+            );
+        }
+    } else if norm > 0. {
+        c.fill(rail.part(0., 0., rail.w * norm as f32, rail.h), 1., tone);
+    }
+    c.dot(
+        p(rail.x + rail.w * norm as f32, rail.center().y),
+        2.7,
+        if hue { WHITE } else { tone },
+    );
+
+    // Project the knurling onto the visible half of a cylinder. The spacing
+    // contracts toward the edges. The center moves one pixel per swipe pixel.
+    let face = drum.inset(2.);
+    c.outline(
+        face,
+        10.,
+        0x0a121e,
+        if active.is_some() { tone } else { 0x36495f },
+    );
+    let barrel = face.part(17., 4., face.w - 34., face.h - 8.);
+    let m = barrel.center();
+    let radius = barrel.w * 0.5;
+    let pitch = std::f32::consts::PI / 26.;
+    let fraction = active.map_or(norm, Encoder::fraction);
+    let travel = fraction * 2. * r.w as f64 * if fine { 10. } else { 1. };
+    let offset = (travel / (radius * pitch) as f64).rem_euclid(5.) as f32;
+    let tint = if active.is_some() { 0x4a766e } else { 0x405570 };
+    c.fill(barrel, 5., 0x101a29);
+    for i in -18..=13 {
+        let angle = (i as f32 + offset) * pitch;
+        if angle.abs() >= std::f32::consts::FRAC_PI_2 {
+            continue;
+        }
+        let light = angle.cos();
+        let x = m.x + radius * angle.sin();
+        let w = (radius * pitch * light * 0.78).max(0.55);
+        let h = (barrel.h - 6.) + light * 5.;
+        let rib = rect(x - w * 0.5, m.y - h * 0.5, w, h);
+        c.fill(
+            rib,
+            1.5,
+            crate::panel_kit::blend(0x132031, tint, (light * 100.) as u32),
+        );
+        if w > 2. {
+            c.fill(
+                rib.part(0., 2., 1., h - 4.),
+                0.5,
+                crate::panel_kit::blend(0x182638, WHITE, (light * 32.) as u32),
+            );
+            if i % 5 == 0 {
+                c.fill(
+                    rib.part(0., h * 0.33, w, h * 0.34),
+                    1.,
+                    crate::panel_kit::blend(tint, tone, (light * 90.) as u32),
+                );
+            }
+        }
+    }
+    for dir in [-1., 1.] {
+        let tip = m + p(dir * (face.w * 0.5 - 6.), 0.);
+        for dy in [-4., 4.] {
+            c.line(tip, tip + p(-dir * 4., dy), 1.6, tone);
+        }
+    }
     c.hit(
-        r,
+        drum,
         "dial:turn",
-        format!("Value {t} · Turn or tap the center to edit"),
+        format!("Swipe left or right to adjust · {t}"),
     );
 }
 impl Studio {
@@ -344,13 +418,8 @@ impl Studio {
         y += header + gap;
         let ctrl_h = q.h - y;
         let rail = if block { header + gap } else { 0. };
-        let side = (q.w * 0.49).min(ctrl_h - rail).min(172.);
-        let wheel = q.part(
-            q.w - side - 5.,
-            y + (ctrl_h - rail - side) * 0.5,
-            side,
-            side,
-        );
+        let side = (q.w * 0.49).min(185.);
+        let wheel = q.part(q.w - side - 5., y, side, ctrl_h - rail);
         let left = q.part(0., y, q.w - side - 8., ctrl_h);
         let buttons = if block {
             let count = if hand { 6. } else { 5. };
@@ -398,8 +467,8 @@ impl Studio {
             for (id, text, step, dir) in [
                 ("parent", "Parent", Step::Parent, P::Y),
                 ("child", "Child", Step::Child, -P::Y),
-                ("left", "Previous sibling", Step::Previous, -P::X),
-                ("right", "Next sibling", Step::Next, P::X),
+                ("left", "Previous Block in row", Step::Previous, -P::X),
+                ("right", "Next Block in row", Step::Next, P::X),
             ] {
                 let at = m + dir * cell - P::splat(cell * 0.5);
                 let enabled = tree_step_from(&all, self.doc.selection, step, None).is_some()
@@ -432,19 +501,19 @@ impl Studio {
             let top = space.h * 0.5 - 36.;
             c.caption(
                 space.part(5., top, space.w - 5., 21.),
-                "Turn the rim",
+                "Swipe the wheel",
                 14.,
                 WHITE,
             );
             c.caption(
                 space.part(5., top + 22., space.w - 5., 20.),
-                "or swipe the center",
+                "Left or right",
                 12.,
                 DIM,
             );
             c.caption(
                 space.part(5., top + 46., space.w - 5., 21.),
-                "Pull out for precision",
+                "Tap value to edit",
                 11.,
                 DIM,
             );
@@ -510,14 +579,15 @@ impl Studio {
                 paint_encoder(
                     c,
                     wheel,
-                    active.map_or(v, |d| d.change),
+                    value,
                     s,
                     self.dial.fine && choice.is_none(),
-                    active.is_some(),
+                    active.and_then(|d| d.encoder.as_ref()),
                     choice.as_deref(),
                     hue,
                 );
-                let width = buttons.w / 3.;
+                // Keep Fine and List legible when the deck is beside the Stack.
+                let width = (buttons.w / 3.).min((buttons.w - 51.) * 0.5);
                 for (x, k, label, icon) in [
                     (0., "minus", "Decrease", "minus"),
                     (buttons.w - width, "plus", "Increase", "plus"),

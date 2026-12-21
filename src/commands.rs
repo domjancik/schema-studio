@@ -600,7 +600,7 @@ pub fn catalog() -> &'static [Entry] {
             ("wheel","Precision wheel","W"),("hand","Handheld mode","Shift+H"),
             ("driver","Enter driver or return to owner",""),
             ("parent","Parent Block",""),("child","Child Block",""),
-            ("left","Previous sibling",""),("right","Next sibling",""),
+            ("left","Previous Block in row",""),("right","Next Block in row",""),
             ("prev-fixture","Previous fixture","Shift+J"),("next-fixture","Next fixture","Shift+K"),
             ("prev-layer","Previous layer","Shift+U"),("next-layer","Next layer","Shift+O"),
             ("prev","Previous parameter","Shift+,"),("next","Next parameter","Shift+."),

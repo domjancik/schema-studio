@@ -13,7 +13,7 @@ pub enum Direction {
 pub enum Intent {
     Parent,
     Child,
-    Sibling(Direction),
+    Across(Direction),
     Source(Direction),
     Layer(Direction),
     Parameter(Direction),
@@ -29,8 +29,8 @@ impl Intent {
         Some(match action {
             "parent" => Parent,
             "child" => Child,
-            "left" => Sibling(Previous),
-            "right" => Sibling(Next),
+            "left" => Across(Previous),
+            "right" => Across(Next),
             "prev-fixture" => Source(Previous),
             "next-fixture" => Source(Next),
             "prev-layer" => Layer(Previous),
@@ -112,6 +112,24 @@ pub struct Encoder {
     fine: bool,
 }
 impl Encoder {
+    /// The entire exposed side of a thumbwheel scrubs horizontally, including
+    /// its outer edges. The full scale spans two widths, just like a center swipe.
+    pub fn begin_swipe(scale: Scale, value: f64, fine: bool, [x, y]: [f64; 2]) -> Option<Self> {
+        if !scale.valid() || !value.is_finite() || !x.is_finite() || !y.is_finite() {
+            return None;
+        }
+        Some(Self {
+            scale,
+            stroke: Stroke::Swipe(x),
+            raw: value,
+            value,
+            fine,
+        })
+    }
+    /// For continuous tread motion even when the property has discrete stops.
+    pub fn fraction(&self) -> f64 {
+        ((self.raw - self.scale.min) / (self.scale.max - self.scale.min)).clamp(0., 1.)
+    }
     /// Points are relative to the centre, in radii, with +y down. The centre
     /// starts a linear scrub, so a gesture cannot change type halfway through.
     pub fn begin(scale: Scale, value: f64, fine: bool, [x, y]: [f64; 2]) -> Option<Self> {
@@ -175,6 +193,17 @@ mod tests {
         max: 1.,
         quantum: 0.001,
     };
+    #[test]
+    fn side_wheel_edges_match_center_and_ignore_vertical_drift() {
+        for x in [-0.99, 0., 0.99] {
+            for (fine, expected) in [(false, 0.75), (true, 0.525)] {
+                let mut d = Encoder::begin_swipe(S, 0.5, fine, [x, -0.3]).unwrap();
+                assert_eq!(d.update([x, 1.]), 0.5);
+                assert_eq!(d.update([x + 1., 0.3]), expected);
+                assert_eq!(d.update([x, 0.]), 0.5);
+            }
+        }
+    }
     #[test]
     fn seam_center_and_precision() {
         let mut d = Encoder::begin(S, 0.5, false, [-1., 0.01]).unwrap();

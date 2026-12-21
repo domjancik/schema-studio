@@ -161,7 +161,7 @@ pub fn next(len: usize, current: Option<usize>, reverse: bool) -> Option<usize> 
         start.map_or(0, |i| (i + 1) % len)
     })
 }
-/// Siblings keep evaluation order, parent and first child cross levels.
+/// Left and right follow the visible row in preorder. Parent and child cross levels.
 #[derive(Clone, Copy)]
 pub enum Step {
     Parent,
@@ -179,18 +179,34 @@ pub fn tree_step_from<K: Copy + Eq>(nodes:&[(K,Option<K>)],at:K,step:Step,last:O
         Step::Parent => parent,
         Step::Child => last.filter(|id| nodes.contains(&(*id,Some(at)))).or_else(||nodes.iter().find(|n| n.1 == Some(at)).map(|n| n.0)),
         Step::Previous | Step::Next => {
-            let row: Vec<_> = nodes
-                .iter()
-                .filter(|n| n.1 == parent)
-                .map(|n| n.0)
-                .collect();
-            let i = row.iter().position(|k| *k == at)?;
-            row.get(if matches!(step, Step::Previous) {
-                i.checked_sub(1)?
-            } else {
-                i + 1
-            })
-            .copied()
+            // Parents precede their subtrees in visible Stack order. Popping
+            // the path as each subtree ends keeps this linear, even for a
+            // deep tree. Keep the previous Block at each depth across gaps.
+            let mut path = Vec::new();
+            let mut previous = Vec::new();
+            let mut target = None;
+            for &(id, owner) in nodes {
+                while !path.is_empty() && path.last().copied() != owner {
+                    path.pop();
+                }
+                let depth = path.len();
+                if target == Some(depth) {
+                    return Some(id);
+                }
+                if id == at {
+                    if matches!(step, Step::Previous) {
+                        return previous.get(depth).copied();
+                    }
+                    target = Some(depth);
+                }
+                if depth == previous.len() {
+                    previous.push(id);
+                } else {
+                    previous[depth] = id;
+                }
+                path.push(id);
+            }
+            None
         }
     }
 }
@@ -250,6 +266,18 @@ mod tests {
             focus_order(items.into_iter()),
             ["guide", "search", "clear", "other"]
         );
+    }
+    #[test]
+    fn row_steps_cross_branches_and_skip_missing_depths() {
+        let t = [(0, None), (1, Some(0)), (2, Some(1)), (3, Some(2)),
+                 (4, Some(0)), (5, Some(0)), (6, Some(5)), (7, Some(5)), (8, Some(7))];
+        for (left, right) in [(1,4), (4,5), (2,6), (6,7), (3,8)] {
+            assert_eq!(tree_step(&t, left, Step::Next), Some(right));
+            assert_eq!(tree_step(&t, right, Step::Previous), Some(left));
+        }
+        assert_eq!(tree_step(&t, 3, Step::Previous), None);
+        assert_eq!(tree_step(&t, 8, Step::Next), None);
+        assert_eq!(tree_step_from(&t, 5, Step::Child, Some(7)), Some(7));
     }
     #[test]
     fn repeated_keys_and_nested_targets() {

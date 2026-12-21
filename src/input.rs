@@ -2261,10 +2261,8 @@ impl Studio {
             self.reset_map_tap();
         }
         if d.encoder.is_some() {
-            if !d.moved {
-                if d.start.distance(d.r.center()) < d.r.w*0.26 {self.action("dial:exact")}
-                return
-            }
+            // The drum is for swipes. Exact entry has its own target above it.
+            if !d.moved { return }
             if d.change==d.value {if !x.starts_with("choice:"){self.publish(true)}return}
         }
         if !d.moved {

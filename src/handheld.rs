@@ -237,7 +237,7 @@ impl Studio {
         true
     }
     pub fn start_turn(&self, k: &str, v: f64, b: [f64; 2], r: Box2, q: P) -> Option<Encoder> {
-        Encoder::begin(
+        Encoder::begin_swipe(
             self.wheel_scale(k, b),
             v,
             self.dial.fine && !k.starts_with("choice:"),
@@ -348,12 +348,12 @@ impl Studio {
     fn navigate_dial(&mut self, intent: Intent) -> Result<(), String> {
         use Intent::*;
         match intent {
-            Parent | Child | Sibling(_) => {
+            Parent | Child | Across(_) => {
                 let id = self.doc.selection;
                 let movement = match intent {
                     Parent => Step::Parent,
                     Child => Step::Child,
-                    Sibling(Previous) => Step::Previous,
+                    Across(Previous) => Step::Previous,
                     _ => Step::Next,
                 };
                 if intent == Child {

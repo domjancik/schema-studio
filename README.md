@@ -6,20 +6,20 @@ Schéma Studio is the primary UI for Schéma on Windows and WebGPU. Studio start
 
 Hold a numeric slider or a driver endpoint, or right-click it with a mouse. For the selected Block, use **W**, the dial in a wide Inspector header, or hold **Inspect** on the phone tab bar. A regular tap still opens the usual editor.
 
-- Turn the rim clockwise to increase a value. Swipe across the center for linear adjustment. Both begin at the existing value. Moving outside the rim progressively reduces sensitivity.
-- Tap **Fine** for 10× finer turns. Minus and plus make individual adjustments. Tap the center for exact entry. For a color Block, step between RGB channels or tap the swatch for the full picker.
+- Swipe the ridged wheel left to decrease or right to increase. The whole wheel responds the same way, starting at the current value. The readout above stays visible while you swipe.
+- Tap **Fine** for 10× finer adjustments. Minus and plus make individual adjustments. Tap the value above the wheel for exact entry. For a color Block, step between RGB channels or tap the swatch for the full picker.
 - The bottom arrows step between editable numeric parameters, including driver endpoints. A driven value shows **Live** separately from its editable fallback. Unmapped Select inputs keep their raw driver behavior.
 - A completed Block gesture uses one normal edit. Changes can affect already-running output just like the original control. The wheel never arms output. Use Escape to cancel an active drag, then Escape again to close.
 
-**Handheld** is an optional prototype in the same editor. Hold the bottom **Stack** tab for half a second on a phone, choose the top ellipsis → Handheld mode, or use **Shift+H**. Tap the fixture name or layer number above the wheel to search and jump directly. Director is at the top of the fixture list. The layer picker shows names, root Blocks and empty or disabled layers. Use the arrows to step one at a time. The directional pad goes up to an input, down to its owner, and across to siblings in evaluation order. The cable button enters the current parameter's driver. Return with the owner button. Close with × to restore the previous workspace. The mode is temporary.
+**Handheld** is an optional prototype in the same editor. Hold the bottom **Stack** tab for half a second on a phone, choose the top ellipsis → Handheld mode, or use **Shift+H**. Tap the fixture name or layer number above the wheel to search and jump directly. Director is at the top of the fixture list. The layer picker shows names, root Blocks and empty or disabled layers. Use the arrows to step one at a time. The directional pad goes up to an input, down to its owner, and across the visible row in evaluation order. Left and right continue across parent boundaries, skipping gaps and folded inputs. Inline drivers participate when visible. The cable button enters the current parameter's driver. Return with the owner button. Close with × to restore the previous workspace. The mode is temporary.
 
 The Stack and Inspect tabs open their hold actions while your finger is still down. On phones with less than 740 logical pixels of visible height, Handheld hides the duplicate Stack header and uses an icon bar. If the keyboard leaves too little space for the controls, they return with your selection after it closes.
 
 Tap the **parameter name** above the wheel to search all editable fields for this Block, or step through them with the bottom arrows. The list follows the selected mode. Position and rotation use separate axes. Select thresholds and Switch cases appear per input.
 
-- Turn a stepped wheel to choose a named option, or tap **List**. The option takes effect on release. Switching modes still asks before clearing cases.
+- Swipe a stepped wheel to choose a named option, or tap **List**. The option takes effect on release. Switching modes still asks before clearing cases.
 - Tap a toggle, text value or reference to open its normal control. For a driven property, the wheel changes its fallback and the cable enters its driver.
-- Turn the hue wheel or tap its center or swatch for the color picker. Neutral colors open the picker directly. The RGB channels are separate steps.
+- Swipe the hue wheel or tap its value or swatch for the color picker. Neutral colors open the picker directly. The RGB channels are separate steps.
 
 Tap **+ Driver** beside a supported parameter to attach an oscillator. For **Look Modifier → Tint**, use the cable beside the swatch to attach a color source initialized to the current tint. Tap **Driver** to manage the connection. **Open** enters its Stack, where **Edit → Exchange** changes the source. Return to the owner with the down arrow. **Remove** asks for confirmation before disconnecting the full tree and restoring the fallback. **Edit → Undo** restores the connection and mapping.
 
