@@ -596,6 +596,10 @@ pub fn catalog() -> &'static [Entry] {
         ] {
             add(id, name, group, scope, keys, more);
         }
+        #[cfg(target_arch = "wasm32")]
+        if !crate::host::studioInstalled() {
+            add("install", "Install Studio", "Settings", ALL, "", "pwa web app home screen desktop");
+        }
         for (id,name,keys) in [
             ("wheel","Precision wheel","W"),("hand","Handheld mode","Shift+H"),
             ("driver","Enter driver or return to owner",""),

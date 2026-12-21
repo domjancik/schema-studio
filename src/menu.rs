@@ -214,6 +214,7 @@ impl Studio {
             "bypass" => "power",
             "remove:one" => "minus",
             "remove" => "trash",
+            "install" => "download",
             "palette" => "commands",
             "bindings" => "settings-2",
             "display:scale" => "sliders-horizontal",

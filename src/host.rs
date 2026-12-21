@@ -13,6 +13,8 @@ use winit::{
 extern "C" {
     fn touchDisplay() -> bool;
     fn appleKeyboard() -> bool;
+    pub(crate) fn installStudio();
+    pub(crate) fn studioInstalled() -> bool;
 }
 pub(crate) fn apple_keyboard() -> bool {
     #[cfg(target_arch = "wasm32")]

@@ -2,6 +2,14 @@
 
 Schéma Studio is the primary UI for Schéma on Windows and WebGPU. Studio starts in local capture mode. Desktop builds can send output directly. Connecting a remote node is a separate action.
 
+## Install the web app
+
+Open Studio over HTTPS in a WebGPU browser. On a phone, tap **… → Install Studio**. On desktop, open the command palette with **Ctrl+K** or **⌘K** and search for **Install Studio**. If the browser requires manual installation, Studio shows the steps. In Safari on iPhone, use **Share → Add to Home Screen** and enable **Open as Web App** when offered.
+
+Preview and stable have separate names, origins and storage. Complete the first load online before relying on offline startup. The service worker keeps a verified copy of the static editor while browser storage is available. Save your projects separately. Remote nodes still require a connection.
+
+Online launches request current files. An updated offline copy takes over after all Studio windows and tabs on that origin close. Studio never forces a refresh of an active session.
+
 ## Precision wheel and Handheld mode
 
 Hold a numeric slider or a driver endpoint, or right-click it with a mouse. For the selected Block, use **W**, the dial in a wide Inspector header, or hold **Inspect** on the phone tab bar. A regular tap still opens the usual editor.
@@ -66,7 +74,9 @@ wasm-bindgen target/wasm32-unknown-unknown/release/atelier.wasm --target web --o
 node serve.cjs
 ```
 
-Open http://127.0.0.1:8751 in a browser with WebGPU. To build and test on Windows with the MSVC build tools installed, run these commands after the engine fetch.
+Open http://127.0.0.1:8751 in a browser with WebGPU. The loopback server and release packager generate the service worker from the same file list. To check installation, offline launch and update behavior, run `node --test release/pwa.test.cjs` with Chrome and `playwright-core` available. The test uses a disposable browser profile.
+
+To build and test on Windows with the MSVC build tools installed, run these commands after the engine fetch.
 
 ```powershell
 cargo +1.96.0 test --locked --release --lib

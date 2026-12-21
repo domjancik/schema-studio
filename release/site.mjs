@@ -2,6 +2,7 @@
 import {readFile, writeFile, mkdir, copyFile} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
 import {join} from 'node:path'
+import shell from './shell.cjs'
 const [channel, commit, out] = process.argv.slice(2)
 if (!['preview','stable'].includes(channel) || !/^[0-9a-f]{40}$/.test(commit) || !out)
   throw Error('Usage: node release/site.mjs preview|stable <commit> <new-directory>')
@@ -13,8 +14,15 @@ const html = (await readFile('web/index.html','utf8')).replace('<title>Schéma S
 if (!html.includes('<title>'+title+'</title>')) throw Error('Missing Studio title')
 await mkdir(out)
 await writeFile(join(out,'index.html'),html)
-for(const file of ['vercel.json','capture.js','studio.js','studio_bg.wasm','schema-logo-dark-512.png'])
-  await copyFile(join('web',file),join(out,file))
+const manifest = JSON.parse(await readFile('web/manifest.webmanifest','utf8'))
+manifest.name = title
+if (channel === 'preview') manifest.short_name = 'Studio Preview'
+await writeFile(join(out,'manifest.webmanifest'), JSON.stringify(manifest,null,2)+'\n')
+for(const file of ['vercel.json', ...Object.keys(shell.assets)]) {
+  if (file !== 'index.html' && file !== 'manifest.webmanifest')
+    await copyFile(join('web',file), join(out,file))
+}
+await writeFile(join(out,'sw.js'),shell.worker(out))
 const notices = await Promise.all(['schema-rs','inter','space-grotesk','icons'].map(async name =>
   name+'\n'+await readFile('assets/'+name+'-license.txt','utf8')))
 await writeFile(join(out,'notices.txt'),notices.join('\n\n'))

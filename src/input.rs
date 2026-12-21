@@ -222,11 +222,10 @@ impl Studio {
         self.popup = Some(Popup::new(self.at, rows))
     }
     fn choices(&mut self, rows: &[(&str, &str)]) {
-        self.menu(
-            rows.iter()
-                .map(|(k, t)| (k.to_string(), t.to_string()))
-                .collect(),
-        )
+        let rows = rows.iter();
+        #[cfg(target_arch = "wasm32")]
+        let rows = rows.filter(|(key, _)| *key != "install" || !crate::host::studioInstalled());
+        self.menu(rows.map(|(k, t)| (k.to_string(), t.to_string())).collect())
     }
     pub fn begin(&mut self, key: &str, name: &str, t: String) {
         self.release_audition();
@@ -594,6 +593,8 @@ impl Studio {
             "nav" => self.navigate(x == "forward"),
             "refs" => self.open_reference(x)?,
             "ref" => self.reference_action(x)?,
+            #[cfg(target_arch = "wasm32")]
+            "install" => crate::host::installStudio(),
             "display" => self.display_action(x),
             "cmd" => self.palette_action(x),
             "palette" => self.open_palette(false),
@@ -653,6 +654,8 @@ impl Studio {
                 ("help", "Help"),
                 ("open:Node", "Node connection"),
                 ("display", "UI scale & quality"),
+                #[cfg(target_arch = "wasm32")]
+                ("install", "Install Studio"),
                 ("op:open", "Show"),
                 ("open:Projects", "Projects"),
                 ("open:Layers", "Layers"),
