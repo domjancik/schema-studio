@@ -5,6 +5,15 @@ use qrcode::{Color, QrCode};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::sync::mpsc;
 
+// Use the same approved sites for the embedded listener and its QR code.
+pub(crate) fn origins() -> Vec<String> {
+    let mut sites = vec!["https://schema-preview.domj.net".into()];
+    if option_env!("SCHEMA_PREVIEW").is_none() {
+        sites.push("https://schema-studio.domj.net".into());
+    }
+    sites
+}
+
 pub(crate) struct Start {
     pub addr: SocketAddrV4,
     pub pin: String,
@@ -34,12 +43,8 @@ impl Pairing {
                 break format!("{:04}", n % 10000);
             }
         };
-        let site = if option_env!("SCHEMA_PREVIEW").is_some() {
-            "schema-preview.domj.net"
-        } else {
-            "schema-studio.domj.net"
-        };
-        let url = format!("https://{site}/#connect={addr}");
+        let url = schema_rs::remote::pairing_url(addr.into(), &origins())
+            .ok_or("Choose a private IPv4 address for pairing")?;
         let qr = QrCode::new(url.as_bytes()).map_err(|_| "Cannot create a pairing code")?;
         Ok(Self { addr, pin, qr })
     }
@@ -190,7 +195,7 @@ impl Sharing {
                 note(
                     c,
                     row,
-                    "Scan on the same Wi-Fi. Check the address, enter the PIN and allow local network access.",
+                    "On the same Wi-Fi, scan the code or open the address above. Check the address in Studio, then enter the PIN.",
                     DIM,
                 );
             }
@@ -352,6 +357,31 @@ mod tests {
         assert_eq!(s.node.host_output, Some(false));
         s
     }
+    #[test]
+    fn address_bar_and_qr_use_the_same_credential_free_destination() {
+        let site = if option_env!("SCHEMA_PREVIEW").is_some() {
+            "schema-preview.domj.net"
+        } else {
+            "schema-studio.domj.net"
+        };
+        for address in ["192.168.7.3:8787", "10.20.3.45:8787", "169.254.2.3:8787"] {
+            let addr: SocketAddrV4 = address.parse().unwrap();
+            let target = schema_rs::remote::pairing_url(addr.into(), &origins()).unwrap();
+            assert_eq!(target, format!("https://{site}/#connect={address}"));
+            let expected = QrCode::new(target.as_bytes()).unwrap();
+            let pair = Pairing::new(addr).unwrap();
+            assert_eq!(pair.qr.to_colors(), expected.to_colors());
+        }
+        for invalid in [
+            "0.0.0.0:8787",
+            "127.0.0.1:8787",
+            "10.1.2.3:0",
+            "8.8.8.8:8787",
+        ] {
+            assert!(Pairing::new(invalid.parse().unwrap()).is_err());
+        }
+    }
+
     #[test]
     fn pairing_does_not_enable_a_listener_by_default_or_echo_the_pin() {
         let mut s = Studio::new();

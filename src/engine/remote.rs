@@ -14,10 +14,7 @@ impl Mixer {
             let Some(Start { addr, pin, ready }) = request else {
                 continue;
             };
-            let origins = vec![
-                "https://schema-studio.domj.net".into(),
-                "https://schema-preview.domj.net".into(),
-            ];
+            let origins = crate::node::sharing::origins();
             match Server::start(addr.into(), pin, origins) {
                 Ok(mut server) => {
                     let bound = server.addr();
