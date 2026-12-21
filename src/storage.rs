@@ -217,6 +217,8 @@ impl Studio {
         self.desk.armed = false;
         self.scenery.capture_floor = self.serial + 1;
         self.map_art = Default::default();
+        #[cfg(not(target_arch="wasm32"))]
+        self.sharing.close(&self.link);
         self.node.leave_project();
         self.doc = s.doc;
         self.reset_block_context();

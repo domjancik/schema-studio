@@ -104,7 +104,7 @@ impl Connection {
         }
         if matches!(
             self.pending,
-            Some(Request::State | Request::Manage(_, false))
+            Some(Request::State | Request::Output | Request::Manage(_, false))
         ) {
             self.http.cancel();
             self.pending = None
@@ -188,7 +188,7 @@ impl Connection {
         match route {
             History => {
                 a.history = data;
-                if a.page == "history" {
+                if a.page == "history" && self.access!=Access::Pair {
                     self.manage_read(Startup);
                     return;
                 }

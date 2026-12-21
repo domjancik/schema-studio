@@ -8,6 +8,20 @@ Schéma Studio is the primary UI for Schéma on Windows and WebGPU. Studio start
 
 Version tags on main publish the web build and start the desktop workflow. The latter checks the engine lock, builds all three binaries, runs each engine headlessly and publishes the archives and SHA256SUMS together. A manual desktop workflow run builds and tests without publishing.
 
+## Pair a phone or another Studio
+
+**Share a desktop session.** In desktop Studio open **Widgets → Node → Remote access** or search for **Remote access** in the command palette. Select the private IPv4 address for your trusted network and choose **Enable remote access**. Allow incoming TCP 8787 only on the trusted network if your local firewall prompts. No separate node is required. Sharing starts off and never arms physical output.
+
+**On the phone**, join the same Wi-Fi, scan the QR, check the address against the desktop, and tap **Enter pairing PIN**. Enter all four digits and grant the browser local network access if asked. Scanning only selects the address. Alternatively open **… → Node connection** on mobile or **Widgets → Node** on desktop, enter the displayed HTTP address and choose **Pair**. The desktop QR opens the hosted WebGPU client, so a first visit requires internet access. The desktop serves the engine API only.
+
+**Control the session.** Monitor live output or use **Perform**. Arm the controls before changing gains. Use **Edit** to open a draft, change existing fixture layers or dimmers, preview on the host, stop to return to playback, or explicitly commit. Save stays local. Remote changes can affect real lights if the host has enabled output. Keep hardware, patching and startup configuration on the host. Snapshots in an embedded session are held by that running engine. Save the desktop project separately. Multiple clients can sign in. Only one owns a preview at a time.
+
+**Disconnect.** Sign out in the Node panel. On desktop use the **Sharing** indicator or the Node panel to stop sharing for everyone. Restarting generates a fresh PIN. Pairing tokens live only in memory for up to eight hours. Closing a browser tab may leave the server session valid until expiry, so stop sharing when finished.
+
+**Existing nodes.** Use a schema-rs build with the [paired API](https://github.com/domjancik/schema-rs/blob/d353d1234090b429ac4235f2f3c4be362eadb7fe/docs/studio-remote.md). Configure the node's own `SCHEMA_TOKEN` and explicitly set `SCHEMA_STUDIO_ORIGINS` to `https://schema-studio.domj.net`, adding `,https://schema-preview.domj.net` only if wanted. Restart according to your node's normal procedure. A device portal also needs the same origins in its `studio_origins` array. Choose **Pair** with the engine PIN or a long token over HTTPS. The portal admin login is separate. Older nodes use **Engine** on desktop and do not gain cross-origin web support until updated.
+
+**Network limits.** The desktop accepts both official Studio browser origins. HTTP on a trusted LAN is unencrypted, including the PIN, session token and project. Never forward this port to the internet. For encrypted access use trusted HTTPS termination that preserves Origin and the token header. Some browsers block HTTPS-to-LAN HTTP requests even with permission. Try an up-to-date Chrome browser with the private IP address, or use a trusted HTTPS endpoint. No cloud relay is used.
+
 ## Install the web app
 
 Open Studio over HTTPS in a WebGPU browser. On a phone, tap **… → Install Studio**. On desktop, open the command palette with **Ctrl+K** or **⌘K** and search for **Install Studio**. If the browser requires manual installation, Studio shows the steps. In Safari on iPhone, use **Share → Add to Home Screen** and enable **Open as Web App** when offered.

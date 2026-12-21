@@ -93,6 +93,10 @@ mod native {
                 .header("Accept", "application/json")
                 .header("Cache-Control", "no-cache");
             match access {
+                Access::Pair if !credential.is_empty() => {
+                    req = req.header("X-Schema-Token", &credential)
+                }
+                Access::Pair => {}
                 Access::Engine => req = req.header("X-Schema-Token", &credential),
                 Access::Portal => req = req.header("Cookie", format!("schema_admin={credential}")),
                 Access::Open => {}
@@ -101,6 +105,10 @@ mod native {
         } else {
             let mut req = agent.post(&url);
             match access {
+                Access::Pair if !credential.is_empty() => {
+                    req = req.header("X-Schema-Token", &credential)
+                }
+                Access::Pair => {}
                 Access::Engine => req = req.header("X-Schema-Token", &credential),
                 Access::Portal => {
                     req = req
@@ -201,6 +209,7 @@ mod web {
                 (Request::Login, _) => "login",
                 (Request::Logout, _) => "logout",
                 (_, Access::Portal) => "portal",
+                (_, Access::Pair) if !job.credential.is_empty() => "engine",
                 (_, Access::Engine) => "engine",
                 _ => "open",
             };

@@ -18,6 +18,10 @@ impl Studio {
         let head = row(28.);
         c.section(head, "workflow", "Schéma node", "");
         c.right(head, status, 12., tone);
+        #[cfg(not(target_arch = "wasm32"))]
+        if !n.active && self.sharing.panel(c, w, &mut row) {
+            return y;
+        }
         let q = row(40.).inset(1.);
         c.outline(q, 6., BG, EDGE);
         let url = if n.address.is_empty() {
@@ -37,9 +41,10 @@ impl Studio {
         }
         row(5.);
         if !n.active {
-            let options = row(39.);
-            let width = (w - 10.) / 3.;
+            let options = row(78.);
+            let width = (w - 5.) / 2.;
             for (i, (mode, action, label)) in [
+                (Access::Pair, "node:pair", "Pair"),
                 (Access::Open, "node:open", "Open"),
                 (Access::Portal, "node:portal", "Portal PIN"),
                 (Access::Engine, "node:engine", "Engine"),
@@ -48,16 +53,22 @@ impl Studio {
             .enumerate()
             {
                 c.btn(
-                    options.part(i as f32 * (width + 5.), 0., width, 33.),
+                    options.part(
+                        (i % 2) as f32 * (width + 5.),
+                        (i / 2) as f32 * 39.,
+                        width,
+                        33.,
+                    ),
                     action,
                     label,
                     n.access == mode,
                 );
             }
             let message = match n.access {
+                Access::Pair => "Desktop or node · PIN or HTTPS token",
                 Access::Open => "No login · for unprotected nodes",
                 Access::Portal => "Device portal · 4 or 6 digit PIN",
-                Access::Engine => "Direct engine · 4 digit PIN or access token",
+                Access::Engine => "Direct engine · token or legacy PIN",
             };
             let mut explain = |text: &str, color| {
                 for line in ui_core::interaction::wrap(text, w - 4., |s| panel_kit::width(s, 12.)) {
@@ -69,8 +80,18 @@ impl Studio {
                 explain("Unencrypted HTTP · use only on a trusted network.", GOLD)
             }
             #[cfg(target_arch = "wasm32")]
+            if matches!(n.access, Access::Engine | Access::Pair) {
+                explain(
+                    "Allow local network access when asked. The node must allow this Studio site.",
+                    DIM,
+                );
+            }
+            #[cfg(target_arch = "wasm32")]
             if n.access == Access::Portal && !http::same_origin(&n.address) {
-                explain("Use the Windows app for a portal on another origin.", GOLD);
+                explain(
+                    "Use desktop Studio for a portal on another origin. Choose Pair for a node with Studio web access enabled.",
+                    GOLD,
+                );
             }
             row(6.);
             if n.cooldown > now() {
@@ -88,6 +109,8 @@ impl Studio {
                     match n.access {
                         Access::Portal => "Enter portal PIN…",
                         Access::Engine => "Enter PIN or token…",
+                        Access::Pair if n.scanned => "Enter pairing PIN…",
+                        Access::Pair => "Enter PIN or token…",
                         Access::Open => "Connect",
                     },
                     MINT,
@@ -130,8 +153,8 @@ impl Studio {
 
             return y;
         }
-        if n.pending == Some(Request::Logout) {
-            c.caption(row(34.), "Signing out of the portal…", 12., DIM);
+        if matches!(n.pending, Some(Request::Logout | Request::Revoke)) {
+            c.caption(row(34.), "Signing out…", 12., DIM);
             return y;
         }
         if n.access != Access::Open && n.latest.is_some() && !n.previewing() && n.sending.is_none()
@@ -201,7 +224,7 @@ impl Studio {
                     b,
                     "node:disconnect",
                     "unplug",
-                    if n.access == Access::Portal {
+                    if matches!(n.access, Access::Portal | Access::Pair) {
                         "Sign out"
                     } else {
                         "Disconnect"
@@ -213,7 +236,9 @@ impl Studio {
                     row(34.),
                     "node:disconnect",
                     "unplug",
-                    if n.access == Access::Portal && n.pending != Some(Request::Login) {
+                    if matches!(n.access, Access::Portal | Access::Pair)
+                        && n.pending != Some(Request::Login)
+                    {
                         "Sign out"
                     } else {
                         "Disconnect"
@@ -231,7 +256,9 @@ impl Studio {
             )
         }
         if !n.error.is_empty() {
-            c.caption(row(23.), &n.error, 12., GOLD);
+            for line in ui_core::interaction::wrap(&n.error, w - 4., |s| panel_kit::width(s, 12.)) {
+                c.caption(row(21.), &line, 12., GOLD);
+            }
             c.caption(
                 row(22.),
                 &format!(
@@ -281,8 +308,12 @@ impl Studio {
             if snap.blackout { GOLD } else { DIM },
         );
         let editable = n.writable();
-        let live = project.output.enabled;
-        let state = if n.previewing() {
+        let live = n.output_may_be_live();
+        let state = if n.access == Access::Pair && n.previewing() {
+            "Desktop controls output · preview can change live lights"
+        } else if n.access == Access::Pair && n.host_output.is_none() {
+            "Output unknown · edits may affect live lights"
+        } else if n.previewing() {
             if live {
                 "Live · fixture Stacks and dimmers only"
             } else {
@@ -322,7 +353,7 @@ impl Studio {
                 let warning = if live {
                     "Fixture Stack and dimmer edits can change lights immediately. Stop or expiry restores the running project. Studio blackout stays local."
                 } else {
-                    "Preview fixture Stacks and dimmers. Output is disabled and will stay off."
+                    "Preview fixture Stacks and dimmers. Output is currently off. The host can enable it during preview."
                 };
                 for line in
                     ui_core::interaction::wrap(warning, w - 4., |s| panel_kit::width(s, 12.))

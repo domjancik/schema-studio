@@ -579,6 +579,8 @@ impl Studio {
             }
             "arrange" if x.is_empty() => self.arrange_menu()?,
             "arrange" => self.begin_arrange(x)?,
+            #[cfg(not(target_arch="wasm32"))]
+            "share" => self.share_action(x)?,
             "node" => {
                 if let Err(e) = self.node_action(x) {
                     self.node.notice = e.clone();

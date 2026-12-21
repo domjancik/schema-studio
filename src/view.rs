@@ -31,6 +31,8 @@ impl Studio {
             self.focus.clear();
         }
         self.size = size;
+        #[cfg(target_arch = "wasm32")]
+        self.receive_pairing_link();
         self.sync_dial();
         if let Some(m) = &mut self.selector {
             m.layout(size)
@@ -59,6 +61,8 @@ impl Studio {
         if let Some(r) = self.link.poll() {
             self.ingest(r);
         }
+        #[cfg(not(target_arch="wasm32"))]
+        self.sharing.poll();
         self.sync_node();
         self.sync_audition();
         if let Some(d) = &mut self.drag {
@@ -636,6 +640,11 @@ impl Studio {
         } else {
             150.
         };
+        #[cfg(not(target_arch="wasm32"))]
+        let left=if self.sharing.busy() {
+            c.action(rect(left,h-25.,110.,24.),"share:settings","scan",if self.rig.remote_preview {"Preview"}else{"Sharing"},GOLD);
+            left+116.
+        }else{left};
         c.label(
             rect(left, h - 26., (w - 410. - left).max(0.), 26.),
             msg,

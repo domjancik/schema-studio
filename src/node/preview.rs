@@ -57,11 +57,9 @@ impl Connection {
             "Starting…"
         } else if self.pending == Some(Request::Update) {
             "Preview …"
-        } else if self
-            .checkout
-            .as_ref()
-            .is_some_and(|b| b.project.output.enabled)
-        {
+        } else if self.access == Access::Pair {
+            "Node preview"
+        } else if self.output_may_be_live() {
             "Live preview"
         } else {
             "Node preview"
@@ -85,7 +83,7 @@ impl Connection {
     // The v1 node deliberately accepts a narrower set than ordinary edits.
     // Use the typed layer and dimmer commands and prove that they reproduce
     // the whole requested change before letting anything leave this editor.
-    fn preview_delta(
+    pub(super) fn preview_delta(
         old: &Project,
         next: &Project,
         extras: bool,

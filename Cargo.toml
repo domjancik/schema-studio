@@ -1,6 +1,6 @@
 [package]
 name="atelier"
-version="0.3.0"
+version="0.4.0"
 edition="2024"
 publish=false
 [features]
@@ -44,6 +44,10 @@ accesskit_windows={version="=0.34.0"}
 windows-sys={version="=0.52.0",features=["Win32_Foundation","Win32_UI_Controls_Dialogs","Win32_UI_WindowsAndMessaging","Win32_System_DataExchange","Win32_System_Memory"]}
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+schema-rs = {path="engine-local",default-features=false,features=["remote"]}
+qrcode = {version = "0.14", default-features = false}
+if-addrs = "0.14"
+getrandom = "0.4"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 [profile.release]
 debug=0

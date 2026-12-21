@@ -91,9 +91,16 @@ pub mod show;
 pub mod usage;
 #[path = "../../headless/src/wire.rs"]
 pub mod wire;
+#[cfg(feature="remote")]
+#[path="../../headless/src/installation_preview.rs"]
+mod installation_preview;
+#[cfg(feature="remote")]
+#[path="../../headless/src/remote.rs"]
+pub mod remote;
 pub mod runtime {
     include!(concat!(env!("OUT_DIR"), "/runtime.rs"));
     impl EngineSession {
+        pub fn studio_revision(&self) -> u64 { self.engine.revision() }
         pub fn driven_property(&self, fixture:&str, layer:usize, node:u64, key:&str) -> Option<&serde_json::Value> {
             self.engine.driven_property(fixture, layer, node, key)
         }

@@ -134,7 +134,7 @@ globalThis.phoneField=data=>{
    next.id='typing'
    if(key==='edit:secret'){
      next.type='password'
-     if(label==='Portal PIN')next.inputMode='numeric'
+     if(label==='Portal PIN'||label==='Pairing PIN')next.inputMode='numeric'
      next.maxLength=1024
    }
    next.autocomplete='off'
@@ -190,6 +190,17 @@ studio.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&!e.isComposing&&['k',',','s','o','d','z','y'].includes(e.key.toLowerCase()))e.preventDefault()
 },true)
 let sample=''
+// A pairing link carries only a private LAN socket address. Consume and
+// remove it before the user enters a PIN. Never issue a request on scan.
+let pairingAddress=''
+function takePairingLink(){
+ if(!location.hash.startsWith('#connect='))return
+ pairingAddress=location.hash.slice(9,73)
+ history.replaceState(history.state,'',location.pathname+location.search)
+}
+takePairingLink()
+window.addEventListener('hashchange',takePairingLink)
+window.studioTakePairing=()=>{const address=pairingAddress;pairingAddress='';return address}
 // Direct node requests. Keep the node URL and responses out of storage and worker jobs.
 let activeNodeRequest, nodeReply=''
 window.atelierNodeCancel=()=>{

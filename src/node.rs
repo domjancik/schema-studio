@@ -4,13 +4,20 @@ use crate::*;
 use schema_rs::runtime::Published;
 mod archive;
 mod http;
+mod pairing;
 mod panel;
 mod preview;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod sharing;
 #[cfg(test)]
 mod tests;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Request {
+    Discover,
+    Pair,
+    Output,
+    Revoke,
     Login,
     Logout,
     Capabilities,
@@ -31,6 +38,7 @@ enum Request {
 enum Access {
     #[default]
     Open,
+    Pair,
     Portal,
     Engine,
 }
@@ -81,6 +89,9 @@ pub(crate) struct Connection {
     active: bool,
     access: Access,
     credential: String,
+    pairing_pin: String,
+    scanned: bool,
+    host_output: Option<bool>,
     cooldown: f64,
     http: http::Http,
     pending: Option<Request>,
@@ -174,9 +185,12 @@ impl Connection {
             ("Denied", GOLD)
         } else if !self.active {
             ("Local", DIM)
-        } else if self.pending == Some(Request::Login) {
+        } else if matches!(
+            self.pending,
+            Some(Request::Login | Request::Discover | Request::Pair)
+        ) {
             ("Signing in", BLUE)
-        } else if self.pending == Some(Request::Logout) {
+        } else if matches!(self.pending, Some(Request::Logout | Request::Revoke)) {
             ("Signing out", DIM)
         } else if self.failures > 0 {
             ("Retrying", GOLD)
@@ -193,6 +207,7 @@ impl Connection {
             return Err("Disconnect before changing address".into());
         }
         self.address = address.trim().to_owned();
+        self.scanned = false;
         self.notice.clear();
         self.error.clear();
         Ok(())
@@ -203,6 +218,7 @@ impl Connection {
         *self = Self {
             address,
             access: self.access,
+            scanned: self.scanned,
             cooldown: self.cooldown,
             ..Default::default()
         };
@@ -212,6 +228,9 @@ impl Connection {
             self.devices = crate::transport::Devices::Unavailable("Scan interrupted · retry");
         }
         let path = match kind {
+            Request::Discover | Request::Pair => "api/remote/login",
+            Request::Revoke => "api/remote/logout",
+            Request::Output => "api/remote/output",
             Request::Login => "login",
             Request::Logout => "portal/logout",
             Request::Capabilities => "api/capabilities",
@@ -259,6 +278,17 @@ impl Connection {
     fn authenticate(&mut self, secret: String) -> Result<(), String> {
         let address = self.check_address()?;
         match self.access {
+            Access::Pair if secret.len() == 4 && secret.bytes().all(|b| b.is_ascii_digit()) => {}
+            Access::Pair if self.scanned => return Err("Enter the four-digit pairing PIN".into()),
+            Access::Pair
+                if !(16..=512).contains(&secret.len())
+                    || !secret.bytes().all(|b| b.is_ascii_graphic()) =>
+            {
+                return Err("Enter a four-digit PIN or the node token".into());
+            }
+            Access::Pair if address.starts_with("http://") => {
+                return Err("Use trusted HTTPS when pairing with a long-lived token".into());
+            }
             Access::Portal
                 if !matches!(secret.len(), 4 | 6)
                     || !secret.bytes().all(|v| v.is_ascii_digit()) =>
@@ -281,7 +311,10 @@ impl Connection {
         self.address = address;
         self.active = true;
         self.compact = true;
-        if self.access == Access::Portal {
+        if self.access == Access::Pair {
+            self.pairing_pin = secret;
+            self.start(Request::Discover, String::new());
+        } else if self.access == Access::Portal {
             self.start(Request::Login, secret)
         } else {
             self.credential = secret;
@@ -291,7 +324,16 @@ impl Connection {
     }
     fn disconnect(&mut self) {
         self.devices = Default::default();
-        if self.access == Access::Portal && self.active && self.pending != Some(Request::Login) {
+        if self.access == Access::Pair && self.active && !self.credential.is_empty() {
+            self.http.cancel();
+            self.latest = None;
+            self.following = None;
+            self.proposal = None;
+            self.start(Request::Revoke, "{}".into());
+        } else if self.access == Access::Portal
+            && self.active
+            && self.pending != Some(Request::Login)
+        {
             self.http.cancel();
             self.following = None;
             self.latest = None;
@@ -320,7 +362,9 @@ impl Connection {
         if self.devices.busy() {
             return;
         }
-        self.devices = if !self.active {
+        self.devices = if self.access == Access::Pair && self.active {
+            Devices::Unavailable("Hardware stays on the host")
+        } else if !self.active {
             Devices::local()
         } else if self.previewing() {
             Devices::Unavailable("Scan after live preview")
@@ -352,7 +396,9 @@ impl Connection {
         }
         if self.active && !self.previewing() && self.pending.is_none() && now() >= self.next {
             self.start(
-                if self.failures > 0 && self.access != Access::Portal {
+                if self.access == Access::Pair {
+                    Request::Output
+                } else if self.failures > 0 && self.access != Access::Portal {
                     Request::Capabilities
                 } else {
                     Request::State
@@ -365,6 +411,12 @@ impl Connection {
         if kind == Request::Devices {
             // A restricted or older discovery endpoint does not end a state session.
             self.devices = crate::transport::Devices::remote(code, text);
+            return;
+        }
+        if matches!(kind, Request::Discover | Request::Pair | Request::Revoke)
+            || (kind == Request::Output && !matches!(code, 401 | 403 | 429))
+        {
+            self.pair_reply(kind, code, text);
             return;
         }
         if kind == Request::Logout {
@@ -382,7 +434,14 @@ impl Connection {
         }
         if kind == Request::Probe {
             self.preview.probe(code, text);
-            self.start(Request::State, String::new());
+            self.start(
+                if self.access == Access::Pair {
+                    Request::Output
+                } else {
+                    Request::State
+                },
+                String::new(),
+            );
             return;
         }
         if kind == Request::Login || matches!(code, 401 | 403 | 429) {
@@ -402,6 +461,7 @@ impl Connection {
                 (401 | 403, Access::Open) => {
                     "Access refused. Choose Portal PIN or Engine for a protected node."
                 }
+                (401 | 403, Access::Pair) => "Pairing expired or revoked. Enter the current PIN.",
                 (401, Access::Engine) => "Engine PIN or token rejected (401).",
                 (403, Access::Engine) => {
                     "Engine refused access. Check the token and editor origin (403)."
@@ -466,7 +526,7 @@ impl Connection {
                 Default::default()
             };
             self.start(
-                if self.access == Access::Engine {
+                if matches!(self.access, Access::Engine | Access::Pair) {
                     Request::Probe
                 } else {
                     Request::State
@@ -482,6 +542,9 @@ impl Connection {
         }
         if code != 200 {
             self.failed(&match code {
+                #[cfg(target_arch = "wasm32")]
+                0 => "Cannot reach node. Allow local network access, check the Studio origin on the node, or use trusted HTTPS.".into(),
+                #[cfg(not(target_arch = "wasm32"))]
                 0 => "Unreachable. Check URL, TLS and browser access.".into(),
                 413 => "Invalid or oversized response (16 MiB limit)".into(),
                 _ => format!("Node returned HTTP {code}"),
@@ -571,7 +634,9 @@ impl Connection {
                     && self.capabilities.capture()
                     && !frame.project.output.enabled
             }
-            Access::Portal | Access::Engine => self.capabilities.scene_editing != Some(false),
+            Access::Pair | Access::Portal | Access::Engine => {
+                self.capabilities.scene_editing != Some(false)
+            }
         }
     }
     fn editing(&self) -> bool {
@@ -645,7 +710,12 @@ impl Connection {
         if !self.ready() || !self.writable() {
             return Err("Node is read-only".into());
         }
-        let command = Self::delta(
+        let delta = if self.access == Access::Pair {
+            Self::preview_delta
+        } else {
+            Self::delta
+        };
+        let command = delta(
             &base.local_project(),
             &doc.authored()?,
             doc.extras.is_some(),
@@ -711,9 +781,14 @@ fn describe(command: &Command, base: &Project, details: &mut Vec<String>) {
 }
 impl Studio {
     pub(crate) fn sign_in(&mut self, secret: String) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.sharing.busy() {
+            self.node.notice = "Stop sharing before connecting".into();
+            return;
+        }
         if self.output_state().busy() {
-            self.node.notice="Stop local output before connecting to a node".into();
-            return
+            self.node.notice = "Stop local output before connecting to a node".into();
+            return;
         }
         if let Err(e) = self.node.authenticate(secret) {
             self.node.notice = e;
@@ -768,6 +843,10 @@ impl Studio {
         }
     }
     pub(crate) fn node_action(&mut self, action: &str) -> Result<(), String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.sharing.busy() && action == "connect" {
+            return Err("Stop sharing before connecting".into());
+        }
         if action == "connect" && self.output_state().busy() {
             return Err("Stop local output before connecting to a node".into());
         }
@@ -816,8 +895,9 @@ impl Studio {
             "preview" | "arm" => conn.begin_preview(&self.doc, self.serial, action == "arm")?,
             "stop" => conn.end_preview(false),
             "disconnect" if conn.previewing() => conn.end_preview(true),
-            "open" | "portal" | "engine" if !conn.active => {
+            "open" | "portal" | "engine" | "pair" if !conn.active => {
                 conn.access = match action {
+                    "pair" => Access::Pair,
                     "portal" => Access::Portal,
                     "engine" => Access::Engine,
                     _ => Access::Open,
@@ -828,7 +908,11 @@ impl Studio {
             "connect" if conn.access == Access::Open => conn.connect()?,
             "connect" => {
                 conn.check_address()?;
-                let label = if conn.access == Access::Portal {
+                let label = if conn.access == Access::Pair && !conn.scanned {
+                    "Pairing PIN or token"
+                } else if conn.access == Access::Pair {
+                    "Pairing PIN"
+                } else if conn.access == Access::Portal {
                     "Portal PIN"
                 } else {
                     "Engine PIN or token"
@@ -838,7 +922,10 @@ impl Studio {
             "disconnect" if conn.archive.busy(conn.pending) => {
                 return Err("Wait for the pending node write".into());
             }
-            "disconnect" if conn.sending.is_none() && conn.pending != Some(Request::Logout) => {
+            "disconnect"
+                if conn.sending.is_none()
+                    && !matches!(conn.pending, Some(Request::Logout | Request::Revoke)) =>
+            {
                 conn.disconnect()
             }
             "retry" if conn.active && conn.pending.is_none() => conn.next = 0.,

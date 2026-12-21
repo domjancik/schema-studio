@@ -264,6 +264,8 @@ pub struct Target {
 }
 pub struct Studio {
     pub(crate) dial: handheld::Deck,
+    #[cfg(not(target_arch="wasm32"))]
+    pub(crate) sharing: crate::node::sharing::Sharing,
     pub(crate) node: crate::node::Connection,
     pub(crate) nav: crate::navigation::Navigation,
     pub display: crate::display::Display,
@@ -378,6 +380,8 @@ impl Studio {
         doc.route.push((1, "Value".into()));
         doc.selection = 3;
         let mut s = Self {
+            #[cfg(not(target_arch="wasm32"))]
+            sharing: Default::default(),
             node: Default::default(),
             display: crate::display::Display::load(),
             doc,
@@ -579,6 +583,8 @@ impl Studio {
             self.node.leave_project();
         }
         if crate::transport::replaces_project(what) {
+            #[cfg(not(target_arch="wasm32"))]
+            self.sharing.close(&self.link);
             self.stop_output("Project changed");
         }
         let patch = self.guard_patch(&next, what, None)?;
@@ -660,6 +666,8 @@ impl Studio {
         if let Some((mut d, t)) = change {
             self.queue_patch(patch);
             if crate::transport::replaces_project(&t) {
+                #[cfg(not(target_arch="wasm32"))]
+                self.sharing.close(&self.link);
                 self.stop_output("Project changed");
             }
             self.check_capture_layout(&d.project);

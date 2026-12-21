@@ -596,6 +596,8 @@ pub fn catalog() -> &'static [Entry] {
         ] {
             add(id, name, group, scope, keys, more);
         }
+        #[cfg(not(target_arch="wasm32"))]
+        add("share:settings","Remote access","Settings",EDIT,"","phone tablet share lan network host node pin qr");
         #[cfg(target_arch = "wasm32")]
         if !crate::host::studioInstalled() {
             add("install", "Install Studio", "Settings", ALL, "", "pwa web app home screen desktop");

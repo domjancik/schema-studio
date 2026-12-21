@@ -1,5 +1,7 @@
 use crate::*;
 pub(crate) mod changes;
+#[cfg(not(target_arch="wasm32"))]
+mod remote;
 #[cfg(test)]
 mod session_tests;
 use std::collections::VecDeque;
@@ -50,6 +52,13 @@ impl Studio {
                 changes::sync_manual(&mut next, &project);
                 next.project = project;
                 next.repair();
+                if r.remote_edit {
+                    if let Err(err)=self.record_edit(&next,"Remote controller") {
+                        self.say(format!("Remote edit received · local undo unavailable · {err}"));
+                    } else {
+                        self.say("Remote edit received");
+                    }
+                }
                 self.pixel.sync_drafts(&self.doc, &next);
                 self.doc = next;
                 self.serial += 1;
@@ -81,6 +90,10 @@ pub struct Readout {
     pub performance: Value,
     #[serde(default)]
     pub sync: u64,
+    #[serde(default)]
+    pub remote_edit: bool,
+    #[serde(default)]
+    pub remote_preview: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolved: Option<Project>,
     #[serde(default)]
@@ -152,6 +165,8 @@ pub struct Mixer {
     #[cfg(not(target_arch="wasm32"))]
     output: Option<Arc<crate::transport::sender::Bus>>,
     extras: Option<String>,
+    #[cfg(not(target_arch="wasm32"))]
+    remote: Option<schema_rs::remote::Server>,
     session: EngineSession,
     live: Project,
     pending_base: Option<Project>,
@@ -223,6 +238,8 @@ impl Mixer {
         Self {
             #[cfg(not(target_arch="wasm32"))]
             output: None,
+            #[cfg(not(target_arch="wasm32"))]
+            remote: None,
             extras: None,
             session: EngineSession::new(doc.clone()).unwrap(),
             color_preview: None,
@@ -262,6 +279,8 @@ impl Mixer {
             }
             self.revision = revision;
             self.extras = extras;
+            #[cfg(not(target_arch="wasm32"))]
+            if let Some(host)=&mut self.remote {host.revoke();}
             self.session = session;
             self.pending_base = None;
             self.read.resolved = None;
@@ -324,7 +343,14 @@ impl Mixer {
         pending
     }
     pub fn change(&mut self, job: Job) -> Result<(), String> {
+        #[cfg(not(target_arch="wasm32"))]
+        if self.remote.is_none() && self.read.remote_edit && job.project.is_some() {
+            self.read.remote_edit=false;
+            self.read.resolved=None;
+            self.pending_base=None;
+        }
         if job.ack == self.read.sync {
+            self.read.remote_edit=false;
             self.pending_base = None;
             self.read.resolved = None;
         }
@@ -336,7 +362,11 @@ impl Mixer {
         if job.project.is_some() || job.scrub.is_some() || !job.performance.is_empty() {
             self.preview_targets.clear();
         }
-        if let Some(doc) = job.project {
+        // A controller committed after the latest UI frame. Never let an
+        // older full-project projection silently undo the remote edit.
+        if self.read.remote_edit && job.project.is_some() {
+            self.read.resolved=Some(self.live.clone());
+        } else if let Some(doc) = job.project {
             if let Some(intent) = job.intent.filter(|_| doc.fixtures == self.live.fixtures
                 && doc.output == self.live.output && doc.dmx_models == self.live.dmx_models) {
                 // Only the live session owns runtime state. Compare its result
@@ -357,7 +387,7 @@ impl Mixer {
                 self.submit(doc, job.extras)?;
             }
         }
-        if let Some((b, v)) = job.scrub {
+        if !self.read.remote_edit && let Some((b, v)) = job.scrub {
             self.command(Command::SetProperty {
                 fixture: b.fixture.clone(),
                 layer: b.layer,
@@ -451,6 +481,8 @@ impl Mixer {
         if let Some(j) = job {
             self.read.message = self.change(j).err().unwrap_or_default()
         }
+        #[cfg(not(target_arch="wasm32"))]
+        self.pump_remote();
         self.bind_audition();
         let e = &mut self.session;
         let r = &mut self.read;
@@ -478,7 +510,8 @@ impl Mixer {
         }
         // The engine accepts elapsed deltas up to 250 ms. Combine overdue
         // deadlines into one evaluation instead of replaying a queue of frames.
-        let frame = match e.advance(steps.clamp(1, 15) as f64 / 60.) {
+        let dt=steps.clamp(1,15) as f64/60.;
+        let frame = match e.advance(dt) {
             Ok(p) => p,
             Err(err) => {
                 #[cfg(not(target_arch="wasm32"))]
@@ -488,10 +521,19 @@ impl Mixer {
             }
         };
         #[cfg(not(target_arch="wasm32"))]
-        if let Some(bus) = &self.output {
-            bus.publish(r.revision, &frame.project, &frame.snapshot, &r.message);
+        let preview=self.remote.as_mut().and_then(|server|server.preview_snapshot(e,dt));
+        #[cfg(not(target_arch="wasm32"))]
+        {
+            r.remote_preview=preview.is_some();
+            if let Some(bus)=&self.output {
+                bus.publish(r.revision,&frame.project,preview.as_ref().unwrap_or(&frame.snapshot),&r.message);
+            }
         }
-        if !r.performance.is_null() {
+        #[cfg(not(target_arch="wasm32"))]
+        let shared=self.remote.is_some();
+        #[cfg(target_arch="wasm32")]
+        let shared=false;
+        if shared || !r.performance.is_null() {
             r.performance = e.performance(None).unwrap_or_default();
             if !e.trims().is_empty(){r.performance["live"]=json!(e.trims())}
         }
@@ -500,6 +542,9 @@ impl Mixer {
         }
         let snap = frame.snapshot;
         let status = frame.dimming_clock;
+        if self.revision != snap.revision && self.live==frame.project && r.resolved.is_none() {
+            r.remote_edit=false;
+        }
         if self.revision != snap.revision && self.live != frame.project {
             if self.pending_base.is_none() {
                 self.pending_base = Some(self.live.clone());
@@ -509,6 +554,8 @@ impl Mixer {
         }
         self.revision = snap.revision;
         self.live = frame.project;
+        #[cfg(not(target_arch="wasm32"))]
+        let snap = preview.unwrap_or(snap);
         r.clock = format!(
             "{:02}:{:02}    •    {:.0}%   {}",
             (status.seconds as i32 / 60 + status.utc_offset_minutes).rem_euclid(1440) / 60,
@@ -607,6 +654,7 @@ impl Mixer {
 }
 #[cfg(not(target_arch = "wasm32"))]
 pub struct Link {
+    pub(crate) host: std::sync::mpsc::Sender<Option<crate::node::sharing::Start>>,
     pub(crate) port: crate::transport::sender::Port,
     tx: std::sync::mpsc::Sender<Job>,
     latest: Arc<std::sync::Mutex<Option<Readout>>>,
@@ -617,12 +665,13 @@ impl Link {
         use std::sync::mpsc::*;
         use std::time::{Duration, Instant};
         let (tx, rx) = channel::<Job>();
+        let (host, inbound) = channel::<Option<crate::node::sharing::Start>>();
         let port = crate::transport::sender::Port::default();
         let latest = Arc::new(std::sync::Mutex::new(None::<Readout>));
         #[cfg(feature = "dev-reload")]
         if crate::dev_reload::client() {
             crate::dev_reload::connect(rx, latest.clone());
-            return Self { tx, latest, port };
+            return Self { tx, latest, port, host };
         }
         let out = latest.clone();
         let bus = port.bus.clone();
@@ -638,6 +687,7 @@ impl Link {
                     Err(TryRecvError::Disconnected) => return,
                     Err(TryRecvError::Empty) => None,
                 };
+                mix.host_requests(&inbound);
                 let late = due.elapsed().as_secs_f64();
                 let steps = (late * 60.).floor() as u32 + 1;
                 due += period * steps;
@@ -656,7 +706,7 @@ impl Link {
                 *slot = Some(data)
             }
         });
-        Self { tx, latest, port }
+        Self { tx, latest, port, host }
     }
     pub fn send(&self, j: Job) {
         let _ = self.tx.send(j.for_evaluation());
