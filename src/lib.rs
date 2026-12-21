@@ -53,6 +53,7 @@ mod navigation;
 mod guide;
 mod embedded;
 mod keyboard;
+mod handheld;
 #[cfg(test)]
 mod interaction_tests;
 mod smart;

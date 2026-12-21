@@ -76,6 +76,7 @@ impl Surface {
                 Self::None
             };
         }
+        if s.canvas.find(q).is_some_and(|h|h.key.starts_with("dial:")) {return Self::None}
         if s.quick.bounds.is_some_and(|r| r.has(q)) {
             return Self::List(TargetList::Quick);
         }
@@ -297,7 +298,7 @@ impl Contacts {
             || key.starts_with("field:min:") || key.starts_with("field:max:");
         let fixed =
             key.starts_with("pane:") || key.starts_with("bar:") || key.starts_with("resize:");
-        let direct = fixed
+        let direct = fixed || key=="dial:turn"
             || key.starts_with("cube:")
             || key.starts_with("gizmo:")
             || key.starts_with("stacklayer:")
@@ -422,10 +423,17 @@ impl Contacts {
         }
         // Only a stationary release reaches tap. Moving after a hold still picks up the Block.
         let held = time - self.began >= 0.5;
+        if held && phone::compact(s.size) && hit.pane==0 && !s.desk.open && s.field.is_none() && s.popup.is_none()
+            && hit.r.y>=s.size.y-phone::nav(s.size)-1. {
+            if hit.key=="open:Stack" {hit.key="dial:hand".into()}
+            else if hit.key=="open:Inspector" {hit.key="dial:wheel".into()}
+        }
         if held && let Some(key) = hit.key.strip_prefix("add:") {
             hit.key = format!("guide:{key}");
         }
-        let context = hit.key.starts_with("block:") && held;
+        let context = held && (hit.key.starts_with("block:") || hit.key.starts_with("slider:")
+            || hit.key.contains(":slider:") || hit.key.starts_with("field:min:")
+            || hit.key.starts_with("field:max:") || hit.key.starts_with("field:prop:"));
         s.down_hit(p, context, hit);
         if s.drag.is_some() || s.text_drag.is_some() {
             s.up(p)

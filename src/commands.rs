@@ -596,6 +596,20 @@ pub fn catalog() -> &'static [Entry] {
         ] {
             add(id, name, group, scope, keys, more);
         }
+        for (id,name,keys) in [
+            ("wheel","Precision wheel","W"),("hand","Handheld mode","Shift+H"),
+            ("driver","Enter driver or return to owner",""),
+            ("parent","Parent Block",""),("child","Child Block",""),
+            ("left","Previous sibling",""),("right","Next sibling",""),
+            ("prev-fixture","Previous fixture","Shift+J"),("next-fixture","Next fixture","Shift+K"),
+            ("prev-layer","Previous layer","Shift+U"),("next-layer","Next layer","Shift+O"),
+            ("prev","Previous parameter","Shift+,"),("next","Next parameter","Shift+."),
+            ("minus","Decrease parameter",""),("plus","Increase parameter",""),
+            ("exact","Enter precise value",""),("fine","Toggle fine adjustment",""),
+            ("close","Dismiss precision controls",""),
+        ] {
+            add(&format!("dial:{id}"),name,"Navigation",EDIT,keys,"handheld wheel precision");
+        }
         for (i, name) in ["Patch", "Program", "Spatial", "Looks", "Perform"]
             .iter()
             .enumerate()
@@ -767,7 +781,7 @@ impl Studio {
             return;
         }
         if let Some(id) = self.bindings.resolve(&t, self.context()) {
-            if !repeat || matches!(id, "zoom:in" | "zoom:out") {
+            if !repeat || matches!(id, "zoom:in" | "zoom:out" | "dial:plus" | "dial:minus") {
                 self.action(id)
             }
         }

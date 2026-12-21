@@ -263,6 +263,7 @@ pub struct Target {
     pub connection: P,
 }
 pub struct Studio {
+    pub(crate) dial: handheld::Deck,
     pub(crate) node: crate::node::Connection,
     pub(crate) nav: crate::navigation::Navigation,
     pub display: crate::display::Display,
@@ -423,6 +424,7 @@ impl Studio {
             reduced: false,
             drag: None,
             nav: Default::default(),
+            dial: Default::default(),
             popup: None,
             repatch: None,
             field: None,

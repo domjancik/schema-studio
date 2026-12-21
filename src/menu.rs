@@ -135,6 +135,8 @@ impl Studio {
         }
     }
     pub fn action_icon(&self, key: &str) -> &'static str {
+        if key=="dial:wheel"{return "sliders-horizontal"}
+        if key=="dial:hand"{return "locate"}
         if let Some(action) = key.strip_prefix("shelf:") {
             return match action.split(':').next().unwrap_or("") {
                 "star" | "favorites" => "bookmark",

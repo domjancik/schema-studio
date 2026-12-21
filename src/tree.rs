@@ -399,6 +399,10 @@ impl Studio {
         total + 10.
     }
     pub fn tree(&mut self, c: &mut Canvas, r: Box2, pane: u32) {
+        if self.layout.phone.handheld && phone::compact(self.size) {
+            self.stack_content(c,r,pane);
+            return
+        }
         let r = self.layer_strip(c, r, pane);
         let mut top = r.part(0., 0., r.w, 37.);
         // Short landscape layouts omit the regular Stack title bar.
@@ -418,8 +422,6 @@ impl Studio {
                 top = top.part(38., 0., top.w - 38., top.h);
             }
         }
-        let nested = !self.doc.route.is_empty();
-        let pitch = self.block_size();
         let both = top.w >= 355.;
         let toggle = !both && top.w >= 193.;
         let controls = if both {
@@ -479,7 +481,11 @@ impl Studio {
             "•••",
             false,
         );
-        let r = r.part(0., 37., r.w, r.h - 37.);
+        self.stack_content(c,r.part(0.,37.,r.w,r.h-37.),pane)
+    }
+    fn stack_content(&mut self,c:&mut Canvas,r:Box2,pane:u32){
+        let pitch=self.block_size();
+        let nested=!self.doc.route.is_empty();
         self.stack_area = r;
         c.clip(r);
         c.fill(r, 0., BG);

@@ -75,6 +75,16 @@ impl Studio {
         }
     }
     pub(crate) fn sync_audition(&mut self) {
+        if let Some(d)=self.drag.as_ref().filter(|d|d.moved && d.encoder.is_some())
+            && let Some((key,color,_))=d.key.strip_prefix("slider:").and_then(|k|self.wheel_rgb(k,Some(d.change)))
+            && let Some(pin)=self.binding(&key) && !self.node.devices_remote() {
+            if self.audition.as_ref()!=Some(&color){
+                let preview=Preview{targets:vec![pin],program:false,color:color.clone()};
+                self.audition=Some(color);
+                self.send_performance(vec![json!({"action":"audition","draft":preview})]);
+            }
+            return
+        }
         let Some((f, d)) = self
             .field
             .as_ref()

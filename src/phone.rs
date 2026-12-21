@@ -5,7 +5,7 @@ use crate::*;
 pub fn compact(size: P) -> bool {
     size.x < 850. || size.y < 600.
 }
-fn nav(size: P) -> f32 {
+pub(crate) fn nav(size: P) -> f32 {
     if size.y < 500. && size.x >= 550. {
         44.
     } else {
@@ -33,6 +33,8 @@ pub struct Phone {
     pub full: bool,
     pub ratio: Option<f32>,
     pub pin: Option<u32>,
+    #[cfg_attr(feature="dev-reload",serde(skip))]
+    pub handheld: bool,
 }
 impl Layout {
     pub fn kind(&self, id: u32) -> Option<&str> {
@@ -56,6 +58,10 @@ impl Layout {
     pub fn phone_tiles(&self, size: P) -> Tiles {
         let mut t = Tiles::default();
         let q = rect(5., TOP + 3., size.x - 10., size.y - TOP - nav(size) - 7.);
+        if self.phone.handheld {
+            t.panes.push((self.phone_id("Stack"), handheld::workspace(q,size)));
+            return t;
+        }
         if let Some(id) = self.phone.maximized.filter(|&id| self.kind(id).is_some()) {
             t.panes.push((id, q));
             return t;
@@ -111,6 +117,7 @@ impl Layout {
 }
 impl Studio {
     pub fn phone_open(&mut self, k: &str) {
+        self.close_dial();
         self.quick.enabled = false;
         self.browser.editing = false;
         self.dismiss_picker();
@@ -201,6 +208,7 @@ impl Studio {
             .maximized
             .and_then(|id| self.layout.kind(id))
             .unwrap_or(&self.layout.phone.panel);
+        let active=if self.layout.phone.handheld {"Stack"}else{active};
         let height = nav(self.size);
         let bar = rect(0., h - height, w, height);
         c.fill(bar, 0., 0x101722);
@@ -238,7 +246,11 @@ impl Studio {
                 c.icon(p(b.center().x - 9., b.y + 8.), icon, 18., tone);
                 c.text(p(x, b.y + 31.), title, 11.5, tone);
             }
-            c.hit(b, k, name);
+            c.hit(b, k, match name {
+                "Stack" => "Stack · Hold for Handheld",
+                "Inspector" => "Inspector · Hold for precision wheel",
+                _=>name,
+            });
         }
     }
     pub fn phone_header(&self, c: &mut Canvas, h: Box2, name: &str) {

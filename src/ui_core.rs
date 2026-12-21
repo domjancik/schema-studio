@@ -1,4 +1,6 @@
 //! Host- and engine-independent primitives. Can be built directly with rustc.
+#[path = "precision.rs"]
+pub mod precision;
 #[path = "interaction.rs"]
 pub mod interaction;
 #[path = "workspace.rs"]

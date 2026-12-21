@@ -2,6 +2,21 @@
 
 Schéma Studio is the primary UI for Schéma on Windows and WebGPU. Studio starts in local capture mode. Desktop builds can send output directly. Connecting a remote node is a separate action.
 
+## Precision wheel and Handheld mode
+
+Hold a numeric slider or a driver endpoint, or right-click it with a mouse. For the selected Block, use **W**, the dial in a wide Inspector header, or hold **Inspect** on the phone tab bar. A regular tap still opens the usual editor.
+
+- Turn the rim clockwise to increase a value. Swipe across the center for linear adjustment. Both begin at the existing value. Moving outside the rim progressively reduces sensitivity.
+- Tap **Fine** for 10× finer turns. Minus and plus make individual adjustments. Tap the center for exact entry. For a color Block, step between RGB channels or tap the swatch for the full picker.
+- The bottom arrows step between editable numeric parameters, including driver endpoints. A driven value shows **Live** separately from its editable fallback. Unmapped Select inputs keep their raw driver behavior.
+- A completed Block gesture uses one normal edit. Changes can affect already-running output just like the original control. The wheel never arms output. Use Escape to cancel an active drag, then Escape again to close.
+
+**Handheld** is an optional prototype in the same editor. Hold the bottom **Stack** tab on a phone, choose the top ellipsis → Handheld mode, or use **Shift+H**. Switch fixtures and layers at the top of the controls. The directional pad goes up to an input, down to its owner, and across to siblings in evaluation order. The cable button enters the current parameter's driver. Return with the owner button. Close with × to restore the previous workspace. The mode is temporary.
+
+In Handheld, arrow keys walk the tree. With the standalone wheel, arrows nudge values. In both modes, comma and period step parameters in the editor, and minus and equals nudge. Search **Navigation** under Keyboard shortcuts for the assignable commands. Named input triggers can use the same command IDs.
+
+The dependency-free framework modules in [ui_core](src/ui_core.rs) provide the encoder, numeric scales, semantic intents and ordered tree traversal. The [Studio adapter](src/handheld.rs) resolves live selection, editor context and authoring commands. To exercise the core without Studio or a renderer, compile `rustc --edition 2024 --test src/ui_core.rs -o target/ui-core-tests` and run the resulting binary.
+
 ## Driver ranges
 
 A driven parameter shows the engine's current value in mint. The fallback is the saved value used without the driver. For numeric mappings, drag the top violet caret for **From** and the lower white caret for **To**. The mint dot follows the driven value. Cross the endpoints to invert the mapping. Click or tap a number for exact entry, or use arrow keys on the inline number controls. A dash means there is no current reading.

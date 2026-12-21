@@ -12,7 +12,7 @@ pub(crate) struct Carry {
 fn focusable(h: &Hit) -> bool {
     !matches!(
         h.key.as_str(),
-        "" | "body" | "pan" | "map" | "mapsweep" | "orbit" | "quick:body"
+        "" | "body" | "dial:body" | "pan" | "map" | "mapsweep" | "orbit" | "quick:body"
     ) && !h.key.starts_with("bar:")
         && !h.key.starts_with("resize:")
 }
@@ -155,6 +155,33 @@ impl Studio {
             })
             .min_by_key(|(i, _)| *i != self.nav.focus)
             .map(|a| a.0)
+    }
+    pub(crate) fn stack_order(&self)->Vec<(u64,Option<u64>)>{
+        let mut all = Vec::new();
+        fn walk(
+            n: &Node,
+            parent: Option<u64>,
+            all: &mut Vec<(u64, Option<u64>)>,
+            folded: &BTreeSet<u64>,
+            drivers: bool,
+        ) {
+            all.push((n.id, parent));
+            if folded.contains(&n.id) {
+                return;
+            }
+            for child in &n.children {
+                walk(child, Some(n.id), all, folded, drivers)
+            }
+            if drivers {
+                for d in n.drivers.values() {
+                    walk(d, Some(n.id), all, folded, true)
+                }
+            }
+        }
+        if let Some(root) = self.visible_root() {
+            walk(root, None, &mut all, &self.folded, self.inline_drivers)
+        }
+        all
     }
     fn focus_block(&mut self, pane: u32, id: u64) {
         self.nav.focus = pane;
@@ -405,30 +432,7 @@ impl Studio {
                 self.action("blockmenu");
                 return true;
             }
-            let mut all = Vec::new();
-            fn walk(
-                n: &Node,
-                parent: Option<u64>,
-                all: &mut Vec<(u64, Option<u64>)>,
-                folded: &BTreeSet<u64>,
-                drivers: bool,
-            ) {
-                all.push((n.id, parent));
-                if folded.contains(&n.id) {
-                    return;
-                }
-                for child in &n.children {
-                    walk(child, Some(n.id), all, folded, drivers)
-                }
-                if drivers {
-                    for d in n.drivers.values() {
-                        walk(d, Some(n.id), all, folded, true)
-                    }
-                }
-            }
-            if let Some(root) = self.visible_root() {
-                walk(root, None, &mut all, &self.folded, self.inline_drivers)
-            }
+            let all = self.stack_order();
             let target = match k {
                 "home" => all.first().map(|n| n.0),
                 "end" => all.last().map(|n| n.0),

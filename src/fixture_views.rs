@@ -349,6 +349,7 @@ impl Studio {
             },
             if pinned { MINT } else { WHITE },
         );
+        if k=="Inspector" && h.w>265. {end-=34.;}
         let start = crate::panel_kit::width(k, 15.) + 51.;
         let w = (end - start - 5.).min(159.);
         if stack {

@@ -4,6 +4,7 @@ pub struct Drag {
     pub pane: u32,
     pub layer_source: Option<crate::layers::LayerSource>,
     pub range_track: bool,
+    pub encoder: Option<ui_core::precision::Encoder>,
     range_endpoint: bool,
     pub key: String,
     pub start: P,
@@ -147,6 +148,7 @@ impl Studio {
     pub fn range(&self, k: &str, x: f64) -> [f64; 2] {
         if let Some((op, key)) = k.split_once(':') {
             match op {
+                "rgb"=>return [0.,255.],
                 "min" | "max" if let Some(n) = self.doc.node() => return Self::range_domain(n, key),
                 "nodeparam" => return self.node.param_range(key, x),
                 "sample" => return self.nav.guide.host.range(key, x),
@@ -236,6 +238,7 @@ impl Studio {
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         let node = self.doc.node();
         match op {
+            "rgb" => json!(self.wheel_rgb(k,None).map(|(_,_,x)|x)),
             "caseat" => json!(node.map(|n| select_block::read(n,num(x) as usize)).unwrap_or_default()),
             "guidequery" => json!(self.nav.guide.query),
             "shelf" => json!(""),
@@ -317,6 +320,11 @@ impl Studio {
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         match op {
+            "rgb" => {
+                let x=v.as_f64().filter(|x|(0.0..=255.).contains(x)).ok_or("Enter 0–255")?;
+                let (property,color,_)=self.wheel_rgb(k,Some(x)).ok_or("Choose a color first")?;
+                return self.write(&property,json!(color));
+            }
             "caseat" => return self.write_case(x.parse().map_err(|_|"Invalid input")?,v),
             "shelf" => return self.name_group(x,v.as_str().ok_or("Enter a group name")?),
             "fixture" if matches!(x, "address" | "universe") => {
@@ -546,6 +554,7 @@ impl Studio {
         let i = num(x) as usize;
         let id = self.doc.selection;
         match op {
+            "dial" => return self.dial_action(x),
             "guide" => self.open_guide(x, source)?,
             "example" => self.example_action(x)?,
             "page" => self.page_action(x)?,
@@ -628,6 +637,8 @@ impl Studio {
             "phonestack" => self.toggle_panel(Some(self.layout.phone_id("Stack")))?,
             "maximize" => self.toggle_panel(None)?,
             "phoneactions" => self.choices(&[
+                ("dial:hand", "Handheld mode"),
+                ("dial:wheel", "Precision wheel"),
                 ("help", "Help"),
                 ("open:Node", "Node connection"),
                 ("display", "UI scale & quality"),
@@ -1229,6 +1240,7 @@ impl Studio {
                     .map(str::to_string)
                     .unwrap_or_else(|| v.to_string());
                 let label = match x {
+                    _ if x.starts_with("rgb:") => x.split(':').nth(1).unwrap_or("Channel"),
                     "guidequery" => "Find Block help",
                     _ if x.starts_with("sample:") => {
                         x.rsplit(':').next().unwrap_or("Example parameter")
@@ -1606,6 +1618,7 @@ impl Studio {
         }
         if k == "escape" {
             if self.popup.is_none() && self.field.is_none() && self.drag.is_none() {
+                if self.dial_key(k,ctrl,shift,alt){return}
                 if self.maximized_panel().is_some()
                     && !self.image_move_mode()
                     && !self.quick.enabled
@@ -1697,6 +1710,7 @@ impl Studio {
         if self.drag.is_some() {
             return;
         }
+        if self.dial_key(k,ctrl,shift,alt) {return}
         if self.keyboard_extras(k, ctrl, shift, alt) {
             return;
         }
@@ -1884,6 +1898,15 @@ impl Studio {
         } else {
             key
         };
+        if right && let Some(target)=key.strip_prefix("slider:").or_else(||key.strip_prefix("field:").filter(|k|k.starts_with("prop:")))
+            && self.open_wheel(target) {
+            return
+        }
+        let turning=key=="dial:turn";
+        let key=if turning{
+            let Some(target)=self.dial_target() else{return};
+            format!("slider:{target}")
+        }else{key};
         if right && key.starts_with("pane:") {
             self.action(&key);
             return;
@@ -1937,7 +1960,12 @@ impl Studio {
                 fixture: self.doc.fixture.clone(),
                 index: num(j) as usize,
             });
+        let encoder=if turning {
+            let Some(dial)=self.start_turn(&key[7..],value,bounds,h.r,q) else{return};
+            Some(dial)
+        } else {None};
         self.drag = Some(Drag {
+            encoder,
             pane: h.pane,
             layer_source,
             range_track,
@@ -2080,7 +2108,9 @@ impl Studio {
             "slider" => {
                 let [lo, hi] = d.bounds;
                 let range = hi - lo;
-                d.change = if d.range_track {
+                d.change = if let Some(encoder)=&mut d.encoder {
+                    encoder.update(handheld::relative(d.r,q))
+                } else if d.range_track {
                     (d.value + delta.x as f64 / (d.r.w - 16.).max(1.) as f64 * range).clamp(lo,hi)
                 } else if operator::vertical_gain(&d.key) {
                     // Keep the grab offset on the cap. Elsewhere, dragging the rail seeks directly.
@@ -2099,7 +2129,7 @@ impl Studio {
                 };
                 // Match the displayed precision before both live preview and commit.
                 // Keep exact stops and leave typed values alone on a zero-delta drag.
-                if d.change != d.value && d.change > lo && d.change < hi
+                if d.encoder.is_none() && d.change != d.value && d.change > lo && d.change < hi
                     && range >= 0.001 && d.range_endpoint
                 {
                     d.change = block::snap_number(d.change).clamp(lo, hi);
@@ -2108,7 +2138,10 @@ impl Studio {
                     let key = x.to_owned();
                     let val = d.change;
                     self.stream = self.time;
-                    if let Some(local) = key.strip_prefix("sample:") {
+                    if key.starts_with("rgb:") {
+                        // The color preview lane samples the drag on the next frame.
+                        return;
+                    } else if let Some(local) = key.strip_prefix("sample:") {
                         let _ = self.nav.guide.host.write(local, json!(val));
                     } else if !self.node.previewing()
                         && let Some(b) = self.binding(&key)
@@ -2212,6 +2245,13 @@ impl Studio {
         }
         if d.moved {
             self.reset_map_tap();
+        }
+        if d.encoder.is_some() {
+            if !d.moved {
+                if d.start.distance(d.r.center()) < d.r.w*0.26 {self.action("dial:exact")}
+                return
+            }
+            if d.change==d.value {self.publish(true);return}
         }
         if !d.moved {
             if op == "map"

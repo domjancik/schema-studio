@@ -253,7 +253,7 @@ impl Studio {
             c.dot(center, 4.5, WHITE);
             if hot {
                 c.port_hint = Some(format!(
-                    "{name}    /    {} – {}    ·    Drag or click for exact entry",
+                    "{name}    /    {} – {}    ·    Drag, tap to type or hold for wheel",
                     compact_number(lo),
                     compact_number(hi)
                 ))

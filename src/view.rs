@@ -31,6 +31,7 @@ impl Studio {
             self.focus.clear();
         }
         self.size = size;
+        self.sync_dial();
         if let Some(m) = &mut self.selector {
             m.layout(size)
         }
@@ -76,6 +77,7 @@ impl Studio {
         if self.desk.open {
             self.paint_desk(&mut c);
             self.enter_show_region(&c);
+            self.paint_dial(&mut c);
             self.paint_focus(&mut c);
             self.overlay(&mut c);
             self.canvas = c;
@@ -328,6 +330,14 @@ impl Studio {
                     accent,
                 )
             }
+            if k == "Inspector" && h.w>265. {
+                let b=h.part(h.w-if mobile{112.}else{145.},2.,32.,35.);
+                c.dot(b.center(),10.,EDGE);
+                c.dot(b.center(),8.,BASE);
+                c.line(b.center()+p(0.,-8.),b.center()+p(0.,-4.),2.,MINT);
+                c.dot(b.center(),2.,MINT);
+                c.hit(b,"dial:wheel","Precision wheel");
+            }
             if k == "Inspector" {
                 let width = if !mobile && h.w < 150. { 26. } else { 32. };
                 c.action(
@@ -418,6 +428,7 @@ impl Studio {
             v.exchange(self);
         }
         c.scope = self.active;
+        self.paint_dial(&mut c);
         self.paint_picker(&mut c);
         self.paint_focus(&mut c);
         self.paint_guide_hint(&mut c);

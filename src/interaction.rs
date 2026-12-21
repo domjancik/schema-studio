@@ -170,10 +170,14 @@ pub enum Step {
     Next,
 }
 pub fn tree_step<K: Copy + Eq>(nodes: &[(K, Option<K>)], at: K, step: Step) -> Option<K> {
+    tree_step_from(nodes, at, step, None)
+}
+/// Restore the last visited input only when it still belongs to this owner.
+pub fn tree_step_from<K: Copy + Eq>(nodes:&[(K,Option<K>)],at:K,step:Step,last:Option<K>)->Option<K>{
     let parent = nodes.iter().find(|n| n.0 == at)?.1;
     match step {
         Step::Parent => parent,
-        Step::Child => nodes.iter().find(|n| n.1 == Some(at)).map(|n| n.0),
+        Step::Child => last.filter(|id| nodes.contains(&(*id,Some(at)))).or_else(||nodes.iter().find(|n| n.1 == Some(at)).map(|n| n.0)),
         Step::Previous | Step::Next => {
             let row: Vec<_> = nodes
                 .iter()
