@@ -1,0 +1,85 @@
+name: Studio desktop downloads
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: read
+jobs:
+  desktop:
+    if: github.repository == 'domjancik/schema-studio'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            platform: windows-x64
+            host: x86_64-pc-windows-msvc
+          - os: macos-15
+            platform: macos-arm64
+            host: aarch64-apple-darwin
+          - os: ubuntu-24.04
+            platform: linux-x64
+            host: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.96.0
+      PLATFORM: ${{ matrix.platform }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify source and build
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+            git merge-base --is-ancestor HEAD origin/main
+          fi
+          node release/engine.mjs
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustc -vV | grep -Fx 'host: ${{ matrix.host }}'
+          cargo build --locked --release --bin atelier
+      - name: Package and smoke-test the portable app
+        run: bash release/desktop.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: studio-desktop-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+  release:
+    needs: desktop
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          pattern: studio-desktop-*
+          merge-multiple: true
+          path: dist
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          cd dist
+          files=(Schema-Studio-windows-x64.zip Schema-Studio-macos-arm64.tar.gz Schema-Studio-linux-x64.tar.gz)
+          sha256sum "${files[@]}" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          cat > ../notes.md <<'EOF'
+          [Open Schéma Studio on the web](https://schema-studio.domj.net/) or download a portable build below. Extract the archive to a writable folder and run **Schema-Studio**. Keep your saves when upgrading. Studio starts in capture mode.
+
+          Windows x64 is the primary desktop target. Linux x64 (Ubuntu 24.04 build) and macOS Apple Silicon are experimental. These builds are tested headlessly in CI. A compatible graphics driver is required for the editor. No publisher signing or Apple notarization is provided.
+
+          Use **SHA256SUMS** to check your archive. The automatic source archives are for developers.
+          EOF
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Schéma Studio $GITHUB_REF_NAME" --notes-file ../notes.md "${files[@]}" SHA256SUMS

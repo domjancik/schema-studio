@@ -2,6 +2,12 @@
 
 Schéma Studio is the primary UI for Schéma on Windows and WebGPU. Studio starts in local capture mode. Desktop builds can send output directly. Connecting a remote node is a separate action.
 
+## Desktop downloads
+
+[Download the latest portable build](https://github.com/domjancik/schema-studio/releases/latest) or [open Studio online](https://schema-studio.domj.net/). Extract the whole archive to a writable folder and launch **Schema-Studio**. Keep the saves folder when upgrading. The downloads are unsigned. Windows x64 is the primary target. macOS Apple Silicon and Linux x64 are experimental. Some native features such as clipboard shortcuts and image file dialogs are Windows-only.
+
+Version tags on main publish the web build and start the desktop workflow. The latter checks the engine lock, builds all three binaries, runs each engine headlessly and publishes the archives and SHA256SUMS together. A manual desktop workflow run builds and tests without publishing.
+
 ## Install the web app
 
 Open Studio over HTTPS in a WebGPU browser. On a phone, tap **… → Install Studio**. On desktop, open the command palette with **Ctrl+K** or **⌘K** and search for **Install Studio**. If the browser requires manual installation, Studio shows the steps. In Safari on iPhone, use **Share → Add to Home Screen** and enable **Open as Web App** when offered.
