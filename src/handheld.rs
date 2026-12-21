@@ -273,6 +273,13 @@ impl Studio {
         self.action(&format!("dial:{a}"));
         true
     }
+    fn return_to_owner(&mut self) {
+        if let Some((_, property)) = self.doc.route.last().cloned() {
+            self.action("outer");
+            self.sync_dial();
+            self.focus_property(&property);
+        }
+    }
     pub fn dial_action(&mut self, a: &str) -> Result<(), String> {
         use Intent::*;
         let intent = Intent::parse(a);
@@ -312,7 +319,7 @@ impl Studio {
                 if self.doc.node().is_some_and(|n| n.drivers.contains_key(key)) {
                     self.action(&format!("drive:{key}"));
                 } else if !self.doc.route.is_empty() {
-                    self.action("outer")
+                    self.return_to_owner()
                 }
             }
             "color" => {
@@ -363,7 +370,7 @@ impl Studio {
                         self.action("fit")
                     }
                 } else if intent == Parent && !self.doc.route.is_empty() {
-                    self.action("outer")
+                    self.return_to_owner()
                 }
             }
             Source(dir) => {

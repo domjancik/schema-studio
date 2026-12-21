@@ -17,6 +17,39 @@ pub(crate) fn eligible(node: &Node, key: &str, value: &Value) -> bool {
         && !(matches!(key, "Columns" | "Audio slot") && prop(node, "Effect").is_string())
 }
 
+impl Doc {
+    // Attach in place so Handheld can adjust the mapping before entering the tree.
+    pub(crate) fn attach_driver(&mut self, key: &str) -> Result<u64, String> {
+        let owner = self.node().ok_or("Owner unavailable")?;
+        if owner.drivers.contains_key(key) || !eligible(owner, key, &prop(owner, key)) {
+            return Err("Choose an undriven parameter".into());
+        }
+        let color = color_driver(owner, key);
+        let id = self.fresh();
+        let mut driver = scenic::new_node(
+            if color {
+                "Create.Color"
+            } else {
+                "Create.Value.LFO"
+            },
+            id,
+        )?;
+        if color {
+            // Keep the fallback tint visually unchanged on attachment.
+            driver.properties.insert(
+                "Color".into(),
+                prop(self.node().ok_or("Owner unavailable")?, key),
+            );
+        }
+        self.selected()
+            .ok_or("Owner unavailable")?
+            .drivers
+            .insert(key.into(), driver);
+
+        Ok(id)
+    }
+}
+
 impl Canvas {
     pub(crate) fn driver_button(&mut self, area: Box2, action: String, key: &str, driven: bool) {
         let verb = if driven { "Open" } else { "Add" };
@@ -83,7 +116,6 @@ impl Studio {
             return Err("This setting cannot be driven".into());
         }
         let existing = owner.drivers.get(&pin.key).map(|n| n.id);
-        let color = color_driver(owner, &pin.key);
         if source.starts_with("bind:") {
             // A dial may target a different fixture. Leave pinned Stacks alone.
             self.activate_view(0);
@@ -120,27 +152,7 @@ impl Studio {
                     let id = if let Some(id) = existing {
                         id
                     } else {
-                        let id = d.fresh();
-                        let mut driver = scenic::new_node(
-                            if color {
-                                "Create.Color"
-                            } else {
-                                "Create.Value.LFO"
-                            },
-                            id,
-                        )?;
-                        if color {
-                            // Keep the fallback tint visually unchanged on attachment.
-                            driver.properties.insert(
-                                "Color".into(),
-                                prop(d.node().ok_or("Owner unavailable")?, &pin.key),
-                            );
-                        }
-                        d.selected()
-                            .ok_or("Owner unavailable")?
-                            .drivers
-                            .insert(pin.key.clone(), driver);
-                        id
+                        d.attach_driver(&pin.key)?
                     };
                     d.route.push((pin.id, pin.key.clone()));
                     d.selection = id;
@@ -248,7 +260,15 @@ mod tests {
             })
             .unwrap();
         let mut c = Canvas::default();
-        s.parameter_rows(&mut c, rect(0., 0., 346., 1200.), &boolean, MINT, 32, 0, true);
+        s.parameter_rows(
+            &mut c,
+            rect(0., 0., 346., 1200.),
+            &boolean,
+            MINT,
+            32,
+            0,
+            true,
+        );
         assert!(
             c.hits
                 .iter()

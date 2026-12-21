@@ -502,6 +502,100 @@ fn hold_the_bottom_tabs_preserves_the_normal_tap_and_selection() {
     assert!(s.undo.is_empty())
 }
 #[test]
+fn hand_driver_removal_preserves_fallback_and_undo_restores_tree_and_mapping() {
+    let mut s = open();
+    let original = json!(s.doc.project);
+    let fallback = s.read("prop:Value");
+    for key in [
+        "dial:edit-driver",
+        "dial:edit-driver-remove",
+        "dial:edit-driver-cancel",
+        "dial:edit-driver-remove",
+    ] {
+        press(&mut s, key);
+    }
+    assert!(s.undo.is_empty());
+    press(&mut s, "dial:edit-driver-detach");
+    let n = s.doc.node().unwrap();
+    assert!(!n.drivers.contains_key("Value") && !n.driver_ranges.contains_key("Value"));
+    assert_eq!(s.read("prop:Value"), fallback);
+    assert_eq!(s.undo.len(), 1);
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-undo");
+    assert_eq!(json!(s.doc.project), original);
+    press(&mut s, "dial:edit-driver");
+    press(&mut s, "dial:edit-driver-remove");
+    s.action("dial:next-layer");
+    s.action("dial:edit-driver-detach");
+    assert_eq!(json!(s.doc.project), original);
+}
+
+#[test]
+fn hand_driver_maps_raw_select_only_on_request_and_navigates_back() {
+    let mut s = with_block("Combine.Select");
+    s.choose_parameter("prop:Value").unwrap();
+    let before = s.undo.len();
+    for key in ["dial:edit-driver", "dial:edit-driver-add"] {
+        press(&mut s, key);
+    }
+    let n = s.doc.node().unwrap();
+    assert_eq!(n.drivers["Value"].behavior, "Create.Value.LFO");
+    assert!(select_block::raw(n, "Value"));
+    assert_eq!(s.undo.len(), before + 1);
+    press(&mut s, "mapvalue");
+    press(&mut s, "dial:edit-driver-min");
+    assert_eq!(s.dial.key, "min:Value");
+    press(&mut s, "dial:plus");
+    press(&mut s, "dial:edit-driver");
+    press(&mut s, "dial:edit-driver-max");
+    assert_eq!(s.dial.key, "max:Value");
+    press(&mut s, "dial:minus");
+    let [a, b] = s.doc.node().unwrap().driver_ranges["Value"];
+    assert!(a > 0. && b < 1.);
+    press(&mut s, "dial:edit-driver");
+    press(&mut s, "dial:edit-driver-reset");
+    assert!(select_block::raw(s.doc.node().unwrap(), "Value"));
+    press(&mut s, "dial:edit-driver-open");
+    assert_eq!(s.doc.route.len(), 1);
+    press(&mut s, "dial:parent");
+    assert!(s.doc.route.is_empty());
+    assert_eq!(s.dial.key, "prop:Value");
+}
+
+#[test]
+fn hand_color_driver_is_shared_by_channels_and_has_no_numeric_range() {
+    let mut s = open();
+    s.frame(p(320., 568.));
+    press(&mut s, "dial:child");
+    assert!(
+        s.hand_driver().is_none(),
+        "Solid color is a static color setting"
+    );
+    let mut s = with_block(LOOK_MODIFIER);
+    s.frame(p(320., 568.));
+    s.choose_parameter("rgb:Blue:Tint").unwrap();
+    let color = s.read("prop:Tint");
+    press(&mut s, "dial:edit-driver");
+    press(&mut s, "dial:edit-driver-add");
+    let n = s.doc.node().unwrap();
+    assert_eq!(prop(&n.drivers["Tint"], "Color"), color);
+    s.frame(s.size);
+    assert!(
+        !s.canvas
+            .hits
+            .iter()
+            .any(|h| h.key == "dial:edit-driver-min" || h.key == "rangebar:Tint")
+    );
+    press(&mut s, "dial:edit-close");
+    press(&mut s, "dial:prev");
+    press(&mut s, "dial:edit-driver");
+    press(&mut s, "dial:edit-driver-remove");
+    press(&mut s, "dial:edit-driver-detach");
+    assert_eq!(s.read("prop:Tint"), color);
+    assert!(s.doc.node().unwrap().drivers.is_empty());
+}
+
+#[test]
 fn wheel_and_handheld_keep_targets_reachable() {
     for size in [
         p(568., 320.),
@@ -515,6 +609,7 @@ fn wheel_and_handheld_keep_targets_reachable() {
         s.frame(size);
         for key in [
             "dial:close",
+            "dial:edit-driver",
             "dial:turn",
             "dial:plus",
             "dial:child",

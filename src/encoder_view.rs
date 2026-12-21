@@ -199,8 +199,8 @@ impl Studio {
         };
         let mut label = match key.split_once(':') {
             Some(("rgb", c)) => format!("{} · 0–255", c.split(':').next().unwrap()),
-            Some(("min", k)) => format!("{k} · Low"),
-            Some(("max", k)) => format!("{k} · High"),
+            Some(("min", k)) => format!("{k} · From"),
+            Some(("max", k)) => format!("{k} · To"),
             Some(("prop", k)) if node.is_some_and(|n| n.drivers.contains_key(k)) => {
                 format!("{k} · Fallback")
             }
@@ -231,7 +231,42 @@ impl Studio {
         let driven = block && node.is_some_and(|n| n.drivers.contains_key(property));
         let info = q.part(6., y, q.w - header - 97., header);
         let extra = q.part(q.w - header - 90., y, 84., header);
-        if driven && !key.starts_with("rgb:") {
+        let driver = self.hand_driver().is_some();
+        let swatch = key.starts_with("rgb:");
+        let extra = if driver {
+            let b = if swatch {
+                extra.part(0., 0., 40., header)
+            } else {
+                extra
+            };
+            if driven && !swatch {
+                c.outline(b, 6., 0x242139, 0x5c5084);
+                center(c, b.part(0., 0., b.w, header * 0.46), "Driver", 11., LILAC);
+                center(
+                    c,
+                    b.part(2., header * 0.44, b.w - 4., header * 0.56),
+                    &self.driven_label(node.unwrap(), property),
+                    13.,
+                    MINT,
+                );
+                c.hit(b, "dial:edit-driver", format!("Manage driver · {property}"));
+            } else {
+                c.action(
+                    b,
+                    "dial:edit-driver",
+                    "cable",
+                    if driven { "Driver" } else { "+ Driver" },
+                    if driven { LILAC } else { WHITE },
+                );
+                if swatch && !driven {
+                    c.icon(p(b.end().x - 14., b.y + 3.), "plus", 11., MINT);
+                }
+            }
+            extra.part(44., 0., 40., header)
+        } else {
+            extra
+        };
+        if driven && !swatch && !driver {
             let v = self.driven_label(node.unwrap(), property);
             c.caption(extra.part(0., 0., extra.w, header * 0.44), "LIVE", 10., DIM);
             c.caption(
@@ -250,7 +285,7 @@ impl Studio {
             let tint = color_input::parse(&color).unwrap_or(WHITE);
             c.outline(extra.inset(2.), 7., tint, EDGE);
             c.hit(extra, "dial:color", "Open color picker");
-        } else if field.is_some() {
+        } else if field.is_some() && !driver {
             let index = self
                 .hand_fields()
                 .iter()
@@ -267,7 +302,7 @@ impl Studio {
         } else if !hand && block && !self.desk.open {
             c.btn(extra, "dial:hand", "Handheld", false);
         }
-        let info = if hand && (driven || key.starts_with("rgb:")) {
+        let info = if hand && (driver || driven || swatch) {
             info.part(0., 0., info.w - 18., info.h)
         } else {
             info
@@ -280,7 +315,7 @@ impl Studio {
             WHITE,
         );
         if hand && field.is_some() {
-            let drop = if driven || key.starts_with("rgb:") {
+            let drop = if driver || driven || swatch {
                 info.part(0., 0., info.w + 18., info.h)
             } else {
                 q.part(6., y, q.w - header - 12., header)

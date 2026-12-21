@@ -21,6 +21,10 @@ Tap the **parameter name** above the wheel to search all editable fields for thi
 - Tap a toggle, text value or reference to open its normal control. For a driven property, the wheel changes its fallback and the cable enters its driver.
 - Turn the hue wheel or tap its center or swatch for the color picker. Neutral colors open the picker directly. The RGB channels are separate steps.
 
+Tap **+ Driver** beside a supported parameter to attach an oscillator. For **Look Modifier → Tint**, use the cable beside the swatch to attach a color source initialized to the current tint. Tap **Driver** to manage the connection. **Open** enters its Stack, where **Edit → Exchange** changes the source. Return to the owner with the down arrow. **Remove** asks for confirmation before disconnecting the full tree and restoring the fallback. **Edit → Undo** restores the connection and mapping.
+
+Drag either range caret, tap an endpoint to type a value, or choose **From** or **To** for the precision wheel. Reversed ranges work too. **Select → Value** passes raw values through until you choose **Map range**. **Use raw** removes the mapping. Color drivers have no numeric range.
+
 Tap **Edit** beside the bottom controls to start an empty Stack, add an input, wrap below the selected Block, or exchange it. **Move** previews each destination on the Stack. Choose **Branch** to carry inputs or **Block only** to leave them behind when available. Use **Previous** and **Next**, then **Place here** to commit one edit. Moves stay within the current Stack or driver. **Remove** offers a separate confirmation, including an option to keep inputs where the structure permits. Undo and redo are in the same panel.
 
 In Handheld, arrow keys walk the tree. With the standalone wheel, arrows nudge values. In both modes, comma and period step parameters in the editor, and minus and equals nudge. Search **Navigation** under Keyboard shortcuts for the assignable commands. Named input triggers can use the same command IDs.

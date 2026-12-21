@@ -9,6 +9,11 @@ pub(super) struct Panel {
 enum Page {
     Menu,
     Remove,
+    Driver {
+        key: String,
+        source: Option<u64>,
+        confirm: bool,
+    },
     Move(Box<Move>),
 }
 
@@ -156,7 +161,111 @@ impl Studio {
         }
         m.preview.as_ref()
     }
+    pub(super) fn hand_driver(&self) -> Option<&str> {
+        let field = self.hand_field()?;
+        let n = self.doc.node()?;
+        let k = &field.property;
+        (field.kind != Kind::Case
+            && (n.drivers.contains_key(k) || drivers::eligible(n, k, &prop(n, k))))
+        .then_some(k)
+    }
+
+    pub(super) fn focus_property(&mut self, key: &str) {
+        if let Some(field) = self.hand_fields().iter().find(|p| p.property == key) {
+            self.dial.key = field.key.clone();
+            self.focus.clear();
+        }
+    }
+
+    fn show_hand_driver(&mut self) {
+        let Some(key) = self.hand_driver() else {
+            return;
+        };
+        let source = self
+            .doc
+            .node()
+            .and_then(|n| n.drivers.get(key))
+            .map(|d| d.id);
+        self.dial.edit = Some(Panel {
+            revision: self.serial,
+            page: Page::Driver {
+                key: key.into(),
+                source,
+                confirm: false,
+            },
+        });
+    }
+
+    fn driver_action(&mut self, k: &str) -> Result<(), String> {
+        let Some(Panel {
+            page:
+                Page::Driver {
+                    key,
+                    source,
+                    confirm,
+                },
+            ..
+        }) = &mut self.dial.edit
+        else {
+            return Ok(());
+        };
+        let key = key.clone();
+        match k {
+            "edit-driver-cancel" => *confirm = false,
+            "edit-driver-remove" if source.is_some() => *confirm = true,
+            "edit-driver-detach" if *confirm => {
+                self.dial.edit = None;
+                self.action(&format!("undrive:{key}"));
+                self.sync_dial();
+                self.focus_property(&key);
+            }
+            "edit-driver-add" if source.is_none() => {
+                self.edit(&format!("Attached driver · {key}"), |d| {
+                    d.attach_driver(&key).map(|_| ())
+                })?;
+                self.sync_dial();
+                self.show_hand_driver();
+            }
+            "edit-driver-open" if source.is_some() => {
+                self.dial.edit = None;
+                self.drive_parameter(&format!("prop:{key}"), None)?;
+                self.sync_dial();
+            }
+            "edit-driver-reset" if source.is_some() => {
+                self.dial.edit = None;
+                self.action(&format!("clear:{key}"));
+                self.sync_dial();
+                self.focus_property(&key);
+                self.show_hand_driver();
+            }
+            "edit-driver-min" | "edit-driver-max" if source.is_some() => {
+                let endpoint = if k == "edit-driver-min" { "min" } else { "max" };
+                self.choose_parameter(&format!("{endpoint}:{key}"))?;
+                self.dial.edit = None;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     pub(super) fn check_hand_edit(&mut self) {
+        // Range drags and exact entry commit through the same controls as Inspector.
+        // Keep the mapping open only while it still addresses the same driver.
+        if let Some(panel) = &mut self.dial.edit
+            && panel.revision != self.serial
+            && let Page::Driver {
+                key,
+                source: Some(id),
+                confirm: false,
+            } = &panel.page
+            && self
+                .doc
+                .node()
+                .and_then(|n| n.drivers.get(key))
+                .is_some_and(|d| d.id == *id)
+        {
+            panel.revision = self.serial;
+        }
         if let Some(panel) = &self.dial.edit
             && (!self.dial.hand
                 || panel.revision != self.serial
@@ -175,6 +284,14 @@ impl Studio {
         self.check_hand_edit();
         if !self.dial.hand || self.picker.is_some() {
             return Ok(());
+        }
+        if k == "edit-driver" {
+            self.show_quick(false);
+            self.show_hand_driver();
+            return Ok(());
+        }
+        if k.starts_with("edit-driver-") {
+            return self.driver_action(k);
         }
         if k == "edit" {
             self.show_quick(false);
@@ -255,11 +372,170 @@ fn cell(q: Box2, row: usize, col: usize, cols: usize) -> Box2 {
     q.part(col as f32 * w, row as f32 * h, w - 5., h - 5.)
 }
 impl Studio {
+    fn paint_hand_driver(&self, c: &mut Canvas, q: Box2, key: &str, confirm: bool) {
+        let Some(n) = self.doc.node() else { return };
+        let heading = cell(q, 0, 0, 1);
+        c.icon(
+            p(heading.x + 5., heading.center().y - 9.),
+            "cable",
+            18.,
+            LILAC,
+        );
+        let live = n.drivers.contains_key(key) && !confirm;
+        if live {
+            let r = heading.part(heading.w - 94., 0., 90., heading.h);
+            c.parameter(r, &self.driven_label(n, key), 14., MINT, true);
+        }
+        c.caption(
+            heading.part(
+                32.,
+                0.,
+                heading.w - if live { 130. } else { 35. },
+                heading.h,
+            ),
+            &format!("Driver  ·  {key}"),
+            15.,
+            WHITE,
+        );
+        let row = |i| cell(q, i, 0, 1);
+        let color = drivers::color_driver(n, key);
+        let Some(driver) = n.drivers.get(key) else {
+            c.caption(
+                row(1),
+                if color {
+                    "Start with the current color."
+                } else {
+                    "Start with an oscillator."
+                },
+                14.,
+                WHITE,
+            );
+            c.caption(
+                row(2),
+                "Open the driver to edit or exchange its Block.",
+                12.,
+                DIM,
+            );
+            c.action(
+                row(3),
+                "dial:edit-driver-add",
+                "plus",
+                if color {
+                    "Add color driver"
+                } else {
+                    "Add oscillator"
+                },
+                MINT,
+            );
+            c.btn(row(4), "dial:edit-close", "Cancel", false);
+            return;
+        };
+        let name = title(&driver.behavior);
+        if confirm {
+            c.caption(
+                row(1),
+                &format!("Remove {name} and its entire tree?"),
+                14.,
+                WHITE,
+            );
+            c.caption(
+                row(2),
+                &format!(
+                    "Return to fallback  ·  {}",
+                    drivers::driven_text(&prop(n, key))
+                ),
+                13.,
+                DIM,
+            );
+            c.action(
+                row(3),
+                "dial:edit-driver-detach",
+                "trash",
+                "Remove driver",
+                ROSE,
+            );
+            c.btn(row(4), "dial:edit-driver-cancel", "Keep driver", false);
+            return;
+        }
+        c.action(
+            row(1),
+            "dial:edit-driver-open",
+            "cable",
+            &format!("Open  ·  {name}"),
+            LILAC,
+        );
+        let mapped = n.driver_ranges.contains_key(key) && !color;
+        if color {
+            c.caption(row(2), "Color follows the driver directly.", 13., DIM);
+        } else {
+            self.mapping_strip(c, row(2), n, key, false);
+            if select_block::raw(n, key) {
+                c.caption(row(3), "Unmapped values pass through unchanged.", 12., DIM);
+            } else {
+                c.action(
+                    cell(q, 3, 0, 2),
+                    "dial:edit-driver-min",
+                    "sliders-horizontal",
+                    "From · wheel",
+                    WHITE,
+                );
+                c.action(
+                    cell(q, 3, 1, 2),
+                    "dial:edit-driver-max",
+                    "sliders-horizontal",
+                    "To · wheel",
+                    WHITE,
+                );
+            }
+        }
+        let count = if color { 2 } else { 3 };
+        c.action(
+            cell(q, 4, 0, count),
+            "dial:edit-driver-remove",
+            "trash",
+            "Remove",
+            ROSE,
+        );
+        if mapped {
+            c.btn(
+                cell(q, 4, 1, 3),
+                "dial:edit-driver-reset",
+                if n.behavior == select_block::SELECT && key == "Value" {
+                    "Use raw"
+                } else {
+                    "Reset range"
+                },
+                false,
+            );
+        } else if !color {
+            c.caption(
+                cell(q, 4, 1, 3).inset(5.),
+                if select_block::raw(n, key) {
+                    "Raw"
+                } else {
+                    "Default"
+                },
+                12.,
+                DIM,
+            );
+        }
+        c.action(
+            cell(q, 4, count - 1, count),
+            "dial:edit-close",
+            "check",
+            "Done",
+            MINT,
+        );
+    }
+
     pub(super) fn paint_hand_edit(&self, c: &mut Canvas, q: Box2) {
         let Some(panel) = &self.dial.edit else { return };
         let node = self.doc.node();
         let heading = cell(q, 0, 0, 1);
         let banner = match &panel.page {
+            Page::Driver { key, confirm, .. } => {
+                return self.paint_hand_driver(c, q, key, *confirm);
+            }
             Page::Menu => "Edit",
             Page::Move(_) => "Move",
             Page::Remove => "Remove",
@@ -283,6 +559,7 @@ impl Studio {
             );
         }
         match &panel.page {
+            Page::Driver { .. } => unreachable!(),
             Page::Menu => {
                 if let Some(n) = node {
                     if n.behavior != LOOK_MODIFIER || count == 0 {

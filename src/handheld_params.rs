@@ -163,8 +163,8 @@ impl Studio {
                     || n.behavior != select_block::SELECT
                     || k != "Value")
             {
-                push(format!("min:{k}"), format!("{k} · Low"), Kind::Number);
-                push(format!("max:{k}"), format!("{k} · High"), Kind::Number);
+                push(format!("min:{k}"), format!("{k} · From"), Kind::Number);
+                push(format!("max:{k}"), format!("{k} · To"), Kind::Number);
             }
         }
         fields
