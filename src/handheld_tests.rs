@@ -540,6 +540,53 @@ fn swipe_surface_is_separate_from_value_and_commits_once() {
 }
 
 #[test]
+fn first_pixel_turns_both_wheels_without_a_tap_or_vertical_edit() {
+    for handheld in [true, false] {
+        let mut s = open();
+        if !handheld {
+            s.action("dial:close");
+            assert!(s.open_wheel("prop:Value"));
+        }
+        s.frame(p(360., 640.));
+        let wheel = s
+            .canvas
+            .hits
+            .iter()
+            .find(|h| h.key == "dial:turn")
+            .unwrap()
+            .r;
+        let start = wheel.center();
+        let one = start - p(1., 0.);
+        let original = s.doc.project.clone();
+        let mut contacts = touch::Contacts::default();
+        for dx in [0., 1.] {
+            let at = start - p(dx, 12.);
+            contacts.contact(&mut s, 1, Started, start, 1.);
+            contacts.contact(&mut s, 1, Moved, at, 1.04);
+            if dx == 0. {
+                assert!(!s.drag.as_ref().is_some_and(|d| d.moved));
+                contacts.contact(&mut s, 1, Ended, at, 1.08);
+            } else {
+                assert!(s.drag.as_ref().unwrap().change < 1.);
+                contacts.contact(&mut s, 1, Cancelled, at, 1.08);
+            }
+            assert_eq!(s.doc.project, original);
+            assert!(s.drag.is_none() && s.undo.is_empty() && s.field.is_none());
+        }
+        contacts.contact(&mut s, 1, Started, start, 2.);
+        contacts.contact(&mut s, 1, Moved, one, 2.01);
+        let preview = s.drag.as_ref().unwrap().change;
+        assert!(preview < 1. && preview > 0.99);
+        assert!(s.undo.is_empty());
+        contacts.contact(&mut s, 1, Ended, one, 2.04);
+        assert_eq!(s.read("prop:Value"), json!(preview));
+        assert_eq!(s.undo.len(), 1);
+        s.action("undo");
+        assert_eq!(s.doc.project, original);
+    }
+}
+
+#[test]
 fn second_contact_cancels_turn_and_no_ghost_edit() {
     let mut s = open();
     let original = json!(s.doc.project);

@@ -364,8 +364,9 @@ impl Contacts {
         let pair = matches!(self.mode, Mode::Pair).then(|| self.pair());
         self.fingers.insert(id, pos);
         let mut from = prev;
-        if matches!(self.mode, Mode::Pending(_)) {
-            if pos.distance(self.origin) < 7. {
+        if let Mode::Pending(hit) = &self.mode {
+            // The wheel has its own swipe surface, separate from exact entry.
+            if hit.key != "dial:turn" && pos.distance(self.origin) < 7. {
                 return;
             }
             let Mode::Pending(hit) = std::mem::take(&mut self.mode) else {

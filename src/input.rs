@@ -2063,10 +2063,17 @@ impl Studio {
         let scope = self.active;
         let Some(d) = &mut self.drag else { return };
         let delta = q - d.start;
-        if delta.length() < 4. && !d.moved {
-            return;
-        }
         if !d.moved {
+            // Wheel scrubbing starts with the first horizontal delta. Purely
+            // vertical drift and stationary taps must not start an edit.
+            let stationary = if d.encoder.is_some() {
+                delta.x == 0.
+            } else {
+                delta.length() < 4.
+            };
+            if stationary {
+                return;
+            }
             d.snapped_at = self.time;
             d.moved = true;
         }
