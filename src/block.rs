@@ -142,6 +142,7 @@ fn summary(n: &Node, live: Option<&crate::signals::Output>) -> String {
             fmt("Maximum")
         ),
         "Create.Color" => fmt("Color"),
+        select_block::SELECT | select_block::SWITCH | select_block::PRIORITY => fmt("Mode"),
         "Convert.Value.ToColor" => "Value to colors".into(),
         "Combine.Multiply" => format!(
             "{} input{}",

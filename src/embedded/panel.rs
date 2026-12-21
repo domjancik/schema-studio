@@ -192,6 +192,8 @@ impl Host {
                         if n.bypassed { GOLD } else { WHITE },
                     );
                     for (name, val) in &n.properties {
+                        // This example demonstrates Crossfade with a pair of running inputs.
+                        if n.behavior == select_block::SELECT && !matches!(name.as_str(),"Fader"|"Shape") { continue; }
                         if n.behavior == DIMMER && name == "Value" {
                             let driven = n.drivers.contains_key(name);
                             c.action(

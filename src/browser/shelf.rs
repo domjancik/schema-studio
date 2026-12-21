@@ -48,7 +48,7 @@ impl Filter {
         };
     }
     pub fn empty(&self) -> &str {
-        if self.query.trim().is_empty() && self.category.is_empty() {
+        if self.query.trim().is_empty() && self.category.is_empty() && self.tag.is_empty() {
             match self.source {
                 Source::Favorites => return "Bookmark Blocks to save them here",
                 Source::Recent | Source::Suggested => return "Insert Blocks to build this list",
@@ -209,6 +209,9 @@ impl Studio {
         }
         rows.push(row(&format!("groups:0:{key}"), "Add to project group…"));
         if known {
+            if select_block::modes(key).is_some(){
+                rows.push((format!("presets:{key}"),"Insert by Mode…".into()));
+            }
             rows.push((format!("guide:{key}"), "Block help".into()))
         }
         self.menu(rows)

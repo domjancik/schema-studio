@@ -42,9 +42,11 @@ pub fn has_range(n: &Node) -> bool {
     n.drivers.keys().any(|k| driver_rows(n, k) == 2)
 }
 pub fn row_count(n: &Node, width: f32) -> usize {
-    let mut props = scenic::defaults(&n.behavior).unwrap_or_default();
-    props.extend(n.properties.clone());
-    let keys = props.keys().filter(|k| !n.drivers.contains_key(*k));
+    let props = select_block::parameters(n);
+    let keys = props
+        .iter()
+        .map(|(k, _)| k)
+        .filter(|k| !n.drivers.contains_key(*k));
     let cols = columns(width, keys.clone());
     n.drivers.keys().map(|k| driver_rows(n, k)).sum::<usize>() + keys.count().div_ceil(cols)
 }
@@ -95,8 +97,7 @@ impl Studio {
         offset: usize,
         floating: bool,
     ) {
-        let mut props = scenic::defaults(&n.behavior).unwrap_or_default();
-        props.extend(n.properties.clone());
+        let props = select_block::parameters(n);
         let spec = scenic::catalog().iter().find(|b| b.key == n.behavior);
         let (start, step, h) = if !floating && (has_range(n) || r.h >= 136.) {
             (45., 30., 26.)
@@ -134,12 +135,14 @@ impl Studio {
         }
         let mut fields: Vec<_> = props
             .iter()
+            .map(|(k, v)| (k, v))
             .filter(|(k, _)| !n.drivers.contains_key(*k))
             .collect();
         fields.sort_by_key(|(k, _)| match k.as_str() {
-            "Type" | "Minimum" | "Axis" => 0,
-            "Period" | "Maximum" => 1,
-            _ => 2,
+            "Mode" => 0,
+            "Type" | "Minimum" | "Axis" => 1,
+            "Period" | "Maximum" => 2,
+            _ => 3,
         });
         let columns = columns(r.w, fields.iter().map(|(k, _)| *k));
         let skip = offset.saturating_sub(used) * columns;
@@ -153,6 +156,18 @@ impl Studio {
             let b = row(first + i / columns);
             let w = (b.w + 6.) / columns as f32;
             let mut q = b.part((i % columns) as f32 * w, 0., w - 6., b.h);
+            if let Some(index) = select_block::slot(n, k, v) {
+                self.cell(
+                    c,
+                    q,
+                    n,
+                    k,
+                    &format!("caseat:{index}"),
+                    &json!(select_block::label(&self.doc.project, n, index)),
+                    tint,
+                );
+                continue;
+            }
             if crate::drivers::eligible(n, k, v) {
                 let key = if self
                     .field
@@ -318,6 +333,7 @@ impl Studio {
         if let (Some(key), Some(x)) = (action.strip_prefix("slider:"), val) {
             let [lo, hi] = active
                 .map(|d| d.bounds)
+                .or_else(|| select_block::bounds(n, key.strip_prefix("prop:")?, x))
                 .unwrap_or_else(|| Self::property_range(&n.behavior, key, x));
             let a = b.at() + p(5., b.h - 3.);
             c.line(

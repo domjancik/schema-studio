@@ -245,6 +245,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn old_crossfade_pins_follow_the_migrated_block_and_keep_the_fader() {
+        let mut s=Studio::new();
+        s.doc.switch("fixture-1".into(),0);
+        let mut node=scenic::new_node("Combine.Select",1).unwrap();
+        node.properties.insert("Fader".into(),json!(0.75));
+        node.properties.insert("Mode".into(),json!(10));
+        s.doc.set_root(Some(node)).unwrap();
+        s.doc.navigate(1);
+        s.action("pin:Fader");
+        let mut data=json!({"doc":s.doc,"layout":s.layout,"library":[],"undo":[],"history":[]});
+        let root=&mut data["doc"]["project"]["content"]["fixture-1"][0]["root"];
+        root["behavior"]=json!("Combine.Crossfade");
+        root["properties"]=json!({"Fader":0.75,"Shape":0});
+        for pin in data["layout"]["pins"].as_object_mut().unwrap().values_mut(){
+            pin["behavior"]=json!("Combine.Crossfade");
+        }
+        let save=Save::decode(&data.to_string()).unwrap();
+        let pin=save.layout.pins.values().next().unwrap();
+        assert_eq!(pin.behavior,"Combine.Select");
+        let target=pin.target(&save.doc).unwrap();
+        assert_eq!(target.properties["Mode"],10);
+        assert_eq!(target.properties[&pin.key],0.75);
+    }
+    #[test]
     fn old_dim_sessions_reopen_with_working_driver_routes_pins_and_macros() {
         let mut s = Studio::new();
         let fixture = s.doc.fixture.clone();

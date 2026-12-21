@@ -54,7 +54,7 @@ fn recipe(key: &str) -> Option<Recipe> {
             Pair
         }
         "Combine.Color.Mix"
-        | "Combine.Crossfade"
+        | select_block::SELECT
         | "Combine.Color.Max"
         | "Combine.Color.Distance" => Palette,
         "Modify.Color.Invert"
@@ -82,6 +82,7 @@ fn example(key: &str) -> Result<Stack, String> {
     let wave = |id| make(LFO, id, json!({"Type":2,"Period":2.0}));
     let constant = |id, v| make(VALUE, id, json!({"Value":v}));
     let mut root = match key {
+        select_block::SELECT => make(key,1,json!({"Mode":10,"Fader":0.5}))?,
         LFO => wave(1)?,
         RGB => color(1)?,
         VALUE => constant(1, 0.5)?,

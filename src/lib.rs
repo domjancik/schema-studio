@@ -19,6 +19,7 @@ pub mod dev_reload;
 mod bench;
 mod block;
 mod browser;
+mod select_block;
 mod commands;
 mod command_ui;
 mod color_input;
@@ -130,6 +131,9 @@ fn title(key: &str) -> String {
     match key {
         LOOK_MODIFIER => "Look Modifier",
         crate::layers::ABOVE => "Layer above",
+        "Create.Value.FixtureIndex" => "Fixture index",
+        "Create.Value.Audio.BPM" => "Audio BPM",
+        "Create.Value.Controller.Index" => "Controller index",
         "Create.Color" => "Solid color",
         "Convert.Value.ToColor" => "To color",
         "Modify.Color.Dim" => "Dim color",

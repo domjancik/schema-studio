@@ -184,6 +184,9 @@ impl Studio {
             return [-3.142, 3.142];
         }
         if let Some(b) = self.binding(k) {
+            if let Some(bounds)=b.target(&self.doc).and_then(|n|select_block::bounds(n,&b.key,x)){
+                return bounds
+            }
             return Self::property_range(&b.behavior, &format!("prop:{}", b.key), x);
         }
         Self::property_range("", k, x)
@@ -233,6 +236,7 @@ impl Studio {
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         let node = self.doc.node();
         match op {
+            "caseat" => json!(node.map(|n| select_block::read(n,num(x) as usize)).unwrap_or_default()),
             "guidequery" => json!(self.nav.guide.query),
             "shelf" => json!(""),
             "sample" => self.nav.guide.host.read(x),
@@ -313,6 +317,7 @@ impl Studio {
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         match op {
+            "caseat" => return self.write_case(x.parse().map_err(|_|"Invalid input")?,v),
             "shelf" => return self.name_group(x,v.as_str().ok_or("Enter a group name")?),
             "fixture" if matches!(x, "address" | "universe") => {
                 let number = serde_json::from_value(v).map_err(|_| "Enter a whole number")?;
@@ -663,12 +668,16 @@ impl Studio {
             "shelf" => self.shelf_action(x)?,
             "pick" => self.picker_action(x)?,
             "categories" => self.categories(k),
-            "category" => {
+            "tagpage" => self.filter_page(if self.picker.is_some() { "pick:categories" } else { "categories" }, num(x) as usize),
+            "category" | "tag" => {
+                let apply = |filter: &mut crate::browser::Filter| {
+                    if op == "tag" { filter.tag = x.into() } else { filter.category = x.into() }
+                };
                 if let Some(m) = &mut self.picker {
-                    m.filter.category = x.into();
+                    apply(&mut m.filter);
                     m.filter();
                 } else {
-                    self.browser.filter.category = x.into();
+                    apply(&mut self.browser.filter);
                     self.refresh_library();
                 }
             }
@@ -1184,6 +1193,12 @@ impl Studio {
                 self.drive_field()?;
                 self.release_audition();
             }
+            "mapvalue" => self.edit("Map selector input", |d|{
+                let n=d.selected().ok_or("Choose a Block")?;
+                if !select_block::raw(n,"Value") || !n.drivers.contains_key("Value") {return Err("Choose a raw selector input".into())}
+                n.driver_ranges.insert("Value".into(),[0.,1.]);
+                Ok(())
+            })?,
             "undrive" | "clear" => self.edit("Mapping changed", |d| {
                 let n = d.selected().ok_or("Select a Block")?;
                 if op == "undrive" {
@@ -1195,6 +1210,7 @@ impl Studio {
             "slider" if operator::vertical_gain(k) => {
                 return self.execute(&format!("field:op:percent-{}", &x[3..]), source);
             }
+            "caseat" => self.edit_case(i as usize)?,
             "rangebar" => self.execute(&format!("field:min:{x}"),source)?,
             "field" | "slider" => {
                 let v = self.read(x);
@@ -1254,8 +1270,12 @@ impl Studio {
                 self.begin(x, &label, text)
             }
             "switch" => self.write(x, json!(!self.read(x).as_bool().unwrap_or(false)))?,
+            "switchmode" => self.switch_mode(num(x),true)?,
             "option" => {
                 let (index, key) = x.split_once(':').ok_or("Missing option")?;
+                if key=="prop:Mode" && self.doc.node().is_some_and(|n|n.behavior==select_block::SWITCH){
+                    return self.switch_mode(num(index),false)
+                }
                 self.write(key, json!(num(index)))?
             }
             "swatch" => {
@@ -1298,15 +1318,29 @@ impl Studio {
                     }
                 }
             }
-            "add" | "wrap" => self.edit("Block inserted", |d| {
-                let n = scenic::new_node(x, d.fresh())?;
-                let slot = Slot {
-                    owner: id,
-                    index: usize::MAX,
-                    wrap: op == "wrap",
+            "presets" => {
+                let modes=select_block::modes(x).ok_or("No modes")?;
+                self.menu(modes.iter().enumerate().map(|(i,label)|
+                    (format!("insertmode:{i}:{x}"),format!("{} · {}",title(x),label.as_str().unwrap_or_default()))).collect());
+            }
+            "add" | "wrap" | "insertmode" => {
+                let (key, preset) = if op == "insertmode" {
+                    let (mode,key)=x.split_once(':').ok_or("Choose a Mode")?;
+                    (key,Some(mode.parse().map_err(|_|"Unknown Mode")?))
+                } else {
+                    (x,select_block::preset(x,&self.browser.filter.query))
                 };
-                d.insert(n, slot)
-            })?,
+                self.edit("Block inserted", |d| {
+                    let n = scenic::new_node(key, d.fresh())?;
+                    let slot = Slot {
+                        owner: id,
+                        index: usize::MAX,
+                        wrap: op == "wrap",
+                    };
+                    d.insert(n, slot)?;
+                    select_block::apply(d,preset)
+                })?
+            }
             "remove" | "cut" => {
                 let mut d = self.doc.clone();
                 let n = d.detach(id, x == "one")?;
@@ -2289,6 +2323,7 @@ impl Studio {
                     } else {
                         "Connected"
                     };
+                    let preset = (op=="add").then(||select_block::preset(x,&self.browser.filter.query)).flatten();
                     let result = self.edit(label, |doc| {
                         t.apply_drag(
                             doc,
@@ -2297,7 +2332,8 @@ impl Studio {
                             id,
                             one,
                             d.layer_source.as_ref(),
-                        )
+                        )?;
+                        select_block::apply(doc,preset)
                     });
                     if let Err(e) = result {
                         self.say(e)

@@ -286,7 +286,11 @@ impl Studio {
                 } else {
                     "Block inserted"
                 };
-                self.edit(label, |doc| target.apply(doc, drivers, Some(k), 0, false))?;
+                let preset=select_block::preset(k,&m.filter.query);
+                self.edit(label, |doc| {
+                    target.apply(doc, drivers, Some(k), 0, false)?;
+                    select_block::apply(doc,preset)
+                })?;
                 if target.replace {
                     self.traces
                         .remove(&format!("{}/{}", self.doc.layer, target.slot.owner));
@@ -546,10 +550,10 @@ impl Studio {
                 }
             }
             block::chip(c, row.at() + p(9., 5.), k, 28.);
-            c.heading(row.at() + p(45., 2.), short(&title(k), ((row.w-174.)/7.5) as usize), 13.6, WHITE);
+            c.heading(row.at() + p(45., 2.), short(&select_block::result_title(k,&m.filter.query), ((row.w-174.)/7.5) as usize), 13.6, WHITE);
             c.label(
                 row.part(45., 19., row.w - 174., 16.),
-                k.rsplit_once('.').map_or(k, |v| v.0),
+                select_block::subtitle(k,&m.filter.query),
                 10.9,
                 DIM,
             );

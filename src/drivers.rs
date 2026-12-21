@@ -218,6 +218,8 @@ impl Studio {
         let color = color_driver(owner, property);
         let range_label = if color {
             "First color".to_owned()
+        } else if select_block::raw(owner, property) {
+            "Raw".to_owned()
         } else {
             format!("{} – {}", values[0], values[1])
         };

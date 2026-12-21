@@ -179,7 +179,7 @@ settings!(DeskState, crate::operator::Desk,
     mix: bool, spatial: bool, mask: u8, multi: bool, compact_list: bool, preview_cue: Option<usize>,
     transform: bool, rotate: bool,
 );
-settings!(Search, crate::browser::Filter, query: String, category: String);
+settings!(Search, crate::browser::Filter, query: String, category: String, tag: String);
 
 macro_rules! fields {
     ($($field:ident: $ty:ty),* $(,)?)=>{

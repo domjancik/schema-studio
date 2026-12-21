@@ -13,7 +13,9 @@ pub(crate) fn show<'de, D: Deserializer<'de>>(input: D) -> Result<operator::Book
 // Let the engine decode that project too. Never replace text in scripts or labels.
 pub(crate) fn extras<'de, D: Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
     let raw = Option::<String>::deserialize(input)?;
-    if let Some(text) = raw.as_deref().filter(|s| s.contains("\"Amount\"")) {
+    if let Some(text) = raw.as_deref().filter(|s| {
+        s.contains("\"Amount\"") || s.contains("Pick.") || s.contains("Combine.Crossfade")
+    }) {
         let bundle: schema_rs::bundle::Bundle =
             serde_json::from_str(text).map_err(D::Error::custom)?;
         return serde_json::to_string(&bundle)
@@ -26,6 +28,7 @@ pub(crate) fn extras<'de, D: Deserializer<'de>>(input: D) -> Result<Option<Strin
 impl Layout {
     pub(crate) fn upgrade_bindings(&mut self, project: &Project) {
         for pin in self.pins.values_mut() {
+            pin.behavior = select_block::canonical(&pin.behavior).to_owned();
             if pin.behavior == operator::INT && pin.key == "Amount" {
                 pin.key = "Value".into();
             }

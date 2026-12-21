@@ -12,6 +12,18 @@ Use **All Blocks** in the library or inline picker to choose Favorites, Recent, 
 
 Favorites and the last 128 local insertions and exchanges live in browser storage or `saves/studio-blocks-v1.json` on desktop. Recent lists distinct Blocks newest first. Suggested weighs frequency, recency, nearby Blocks and the driven parameter. Inline suggestions omit connection warnings. Deleting or undoing an insertion within six edits removes it from the log. **Clear local history** leaves favorites intact. No usage data goes into the project or to a server.
 
+Choose **Filters** to combine one verb (Create, Modify, Combine or Action) with a tag, such as Value, Color or Selection. **All verbs** and **All tags** clear each filter separately. These filters also work in the inline picker. Search includes catalog keywords and older names.
+
+## Routing inputs
+
+Choose **Combine** and **Selection**. Use **Mode** in the Inspector, Quick Edit or on the Block. The library's **… → Insert by Mode** opens the preset list. Searching for a specific mode such as **Crossfade** inserts the corresponding Block with that mode set.
+
+- **Select** picks or blends ordered inputs. Index starts at zero. A driver attached to Value passes its raw signal, so Fixture index can reach the third input and beyond. Choose **Map range** to explicitly remap the signal. Resetting the range returns to raw input.
+- **Switch** matches groups, local times or fixture IDs. Edit one case per input using the group picker, a 24-hour time or the fixture picker. Changing modes asks before clearing existing cases. Undo restores both mode and cases. Strict keeps the legacy time comparison.
+- **Priority** chooses the latest change, highest level, first active input or last active input.
+
+Thresholds and cases follow input positions in evaluation order. Blank entries use engine defaults. Old Pick and Crossfade projects are migrated by the engine on load. Personal favorites pointing to the same new Block become a single bookmark at the first position.
+
 ## Build
 
 Use Node.js 22 or newer, Rust 1.96.0 and wasm-bindgen-cli 0.2.129. Run these commands from the checkout.

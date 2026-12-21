@@ -81,7 +81,7 @@ impl Studio {
             .map_or_else(|| "—".into(), driven_text)
     }
     pub fn mapping_header(&self, c: &mut Canvas, r: Box2, n: &Node, k: &str, inline: bool) {
-        let right = if self.doc.fixture != DIR {
+        let right = if self.doc.fixture != DIR && !select_block::raw(n, k) {
             let area = r.part(r.w - 27., 0., 27., r.h);
             let exposed =
                 self.exposed(n.id, &format!("min:{k}")) || self.exposed(n.id, &format!("max:{k}"));
@@ -141,6 +141,22 @@ impl Studio {
     // The two values and the rail share a single surface. The end labels
     // keep their side even when the actual mapping is reversed.
     pub fn mapping_strip(&self, c: &mut Canvas, r: Box2, n: &Node, k: &str, inline: bool) {
+        if select_block::raw(n, k) {
+            let action = if inline {
+                format!("inline:{}:mapvalue", n.id)
+            } else {
+                "mapvalue".into()
+            };
+            c.caption(r.part(0., 0., r.w - 124., r.h), "Raw input", 12., MINT);
+            c.action(
+                r.part(r.w - 120., 0., 120., r.h),
+                action,
+                "sliders-horizontal",
+                "Map range",
+                WHITE,
+            );
+            return;
+        }
         let (values, active) = self.displayed_range(c.scope, n, k);
         let wide = r.w >= 396.;
         let w = if wide {

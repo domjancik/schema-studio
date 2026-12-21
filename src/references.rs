@@ -71,7 +71,7 @@ fn empty(n: &Node, k: &str) -> &'static str {
         ("Light.Receiver", "Fixture") => "All fixtures",
         ("Light.Receiver", "Channel") => "All channels",
         ("Spatial.Distance", "Fixture") => "Use position",
-        ("Pick.Group", "Group") => "None",
+        (select_block::SWITCH, "Group") => "None",
         (_, "Group") => "All groups",
         (_, "Transition") => "Instant",
         _ => "None",
@@ -212,7 +212,15 @@ impl Studio {
         let d = &self.doc;
         let p = &d.project;
         let n = d.node();
-        let k = key.strip_prefix("prop:").unwrap_or(key);
+        let case = key
+            .strip_prefix("caseat:")
+            .and_then(|x| x.parse::<usize>().ok());
+        let k = if case.is_some() {
+            n.and_then(select_block::selector)
+                .ok_or("Choose a switch mode")?
+        } else {
+            key.strip_prefix("prop:").unwrap_or(key)
+        };
         let mut choices = Vec::new();
         let mut selected = vec![];
         let mut title = k.to_string();
@@ -309,8 +317,19 @@ impl Studio {
                 }
                 _ => {
                     let n = n.ok_or("Select a Block")?;
-                    selected.push(prop(n, k).as_str().unwrap_or_default().into());
-                    choices.push(Choice::new("", empty(n, k), "Clear group filter"));
+                    selected.push(case.map_or_else(
+                        || prop(n, k).as_str().unwrap_or_default().into(),
+                        |i| select_block::read(n, i),
+                    ));
+                    choices.push(Choice::new(
+                        "",
+                        if case.is_some() {
+                            "Use Group"
+                        } else {
+                            empty(n, k)
+                        },
+                        "Clear group filter",
+                    ));
                     hint = "Create groups in Fixture setup".into();
                 }
             }
@@ -354,7 +373,7 @@ impl Studio {
             }
         } else {
             let n = n.ok_or("Select a Block")?;
-            let value = prop(n, k);
+            let value = case.map_or_else(|| prop(n, k), |i| json!(select_block::read(n, i)));
             label(p, n, k, &value).ok_or("This property has no selector")?;
             let current = value.as_str().unwrap_or_default();
             if multiple {
@@ -527,6 +546,9 @@ impl Studio {
             .iter()
             .position(|c| selected.contains(&c.id))
             .unwrap_or_default();
+        if let Some(i) = case {
+            title = format!("Input {} · {k}", i + 1);
+        }
         let mut m = Selector {
             membership,
             batch: None,

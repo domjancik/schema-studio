@@ -476,10 +476,46 @@ impl Studio {
                 c.caption(b, &format!("L{number}  ·  No source stack"), 12., GOLD);
             }
         }
-        let mut props = scenic::defaults(&n.behavior).unwrap_or_default();
-        props.extend(n.properties.clone());
+        let props = select_block::parameters(n);
         let meta = scenic::catalog().iter().find(|b| b.key == n.behavior);
+        if select_block::array_key(n).is_some() && n.children.is_empty() {
+            let hint = if n.behavior == select_block::SELECT {
+                "Add inputs to set thresholds"
+            } else {
+                "Add inputs to edit their cases"
+            };
+            c.caption(next(30.), hint, 12., DIM);
+        }
         for (k, v) in props {
+            if let Some(i) = select_block::slot(n, &k, &v) {
+                if i == 0 {
+                    let label = if n.behavior == select_block::SELECT {
+                        "Input thresholds"
+                    } else {
+                        "Input cases"
+                    };
+                    c.section(next(29.), "sliders-horizontal", label, "");
+                }
+                let b = next(35.);
+                let label = select_block::label(&self.doc.project, n, i);
+                let split = b.w * 0.52;
+                c.caption(b.part(0., 0., split - 6., 28.), &k, 12., DIM);
+                let cell = b.part(split, 0., b.w - split, 28.);
+                c.outline(cell, 6., BG, if cell.has(c.at) { MINT } else { EDGE });
+                c.caption(cell.part(8., 0., cell.w - 30., 28.), &label, 12., WHITE);
+                c.icon(
+                    cell.at() + p(cell.w - 20., 7.),
+                    if select_block::selector(n).is_some() {
+                        "chevron-down"
+                    } else {
+                        "pencil"
+                    },
+                    14.,
+                    MINT,
+                );
+                c.hit(cell, format!("caseat:{i}"), format!("{k} · {label}"));
+                continue;
+            }
             let key = format!("prop:{k}");
             if n.drivers.contains_key(&k) && !drivers::color_driver(n, &k) {
                 self.mapping_header(c, next(30.), n, &k, false);
@@ -541,14 +577,15 @@ impl Studio {
             if let Some(driver) = n.drivers.get(&k) {
                 let b = next(36.);
                 let color = drivers::color_driver(n, &k);
+                let reset = !color && !select_block::raw(n, &k);
                 c.action(
-                    b.part(0., 0., w - if color { 34. } else { 68. }, 28.),
+                    b.part(0., 0., w - if reset { 68. } else { 34. }, 28.),
                     format!("drive:{k}"),
                     "cable",
                     &title(&driver.behavior),
                     LILAC,
                 );
-                if !color {
+                if reset {
                     c.action(
                         b.part(w - 62., 0., 28., 28.),
                         format!("clear:{k}"),

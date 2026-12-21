@@ -59,7 +59,7 @@ impl Studio {
                 .skip(first)
                 .take(visible)
             {
-                let name = title(k);
+                let name = select_block::result_title(k,&self.browser.filter.query);
                 let a = viewport.part(12., index as f32 * 38. - offset, w, 38.);
                 let hovered = a.has(self.at) && viewport.has(self.at) && self.at.y < a.end().y;
                 if hovered {
@@ -77,7 +77,7 @@ impl Studio {
                 );
                 c.label(
                     a.part(38., 20., w - if w >= 190. { 130. } else { 99. }, 16.),
-                    k.rsplit_once('.').map_or(k, |t| t.0),
+                    select_block::subtitle(k,&self.browser.filter.query),
                     10.7,
                     DIM,
                 );

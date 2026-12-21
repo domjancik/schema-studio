@@ -1,6 +1,6 @@
 {
-  "branch": "main",
-  "revision": "4218d27236e8f8038ec5a5d11e0511d4f60b8392",
+  "branch": "codex/selector-consolidation",
+  "revision": "c01bda03ac4b6d05b9eb438124bb96315c81bf43",
   "prefix": "",
   "files": {
     "src/artnet.rs": "556ef8cb181f09dbeea229f12df4fa5e6996ac0b82f32ccb0dcb87e2ec21a41d",
@@ -8,7 +8,7 @@
     "src/clock.rs": "50d10833e7f980e8632e2ea8131a5913b66716e228b459addd4b72e81accca5c",
     "src/dimming_clock.rs": "fe2258c58eef3ec4f4d32b616d350a6ad4e5340a7202cc5817076ec259c31bc8",
     "src/dmx_test.rs": "d4f82d7ced40f1a18977ecfd290cddd18809d7fb9b7e3a798f11ab1c3cdbc544",
-    "src/engine.rs": "49d92e64dabd7c96ddc2e11baf911ae95158981dd08a19490b08dff66974cba7",
+    "src/engine.rs": "ee325b1dc7211805ddc84227c0f2107237cb425576806d2f82f7fdda6390d5f0",
     "src/history.rs": "b8d1f159e9e27a9f7fb45e1bb1a00550f28c7f7bfdb04533491c018775914b3e",
     "src/inputs.rs": "3edebc2f3855ed2a92d63c85ae6806168f7c433c0826e6bf11471ea1a2a4be81",
     "src/inspection.rs": "561ee3270fe4c9034dd847dffc260696c6cb23c7af03b946721a82172881414c",
@@ -16,15 +16,16 @@
     "src/lighting.rs": "b21474a97f5cae21e2230d7ae5b87e3b11e99c461025f8a08e9ab8b53f2334b2",
     "src/logs.rs": "fd798d2d10e0debf42ae5a02935714996421270b86879c8ed7c8b0436d9d184f",
     "src/migrations.rs": "774b7350eb224e918b278158ec8aff6060d96a7f16537ec73d19f7f369d797d8",
-    "src/model.rs": "9c8db3074f3351497577d2f5045f0f9a4e6e0e69eb792e1c3a45c2e419f55b2f",
+    "src/model.rs": "6d7767673645f5adbe85a2f145c55d696c029264bd0056f72fdea52167bc7132",
     "src/motion.rs": "c439d1e58b402532407815b576c39f007b4ffca43a59573e58f35d72837b8b1d",
     "src/native/actions.rs": "ab1a27e33c4804b3380b0912ffc339ea33aac2418e3fa884a4245dfea1c37ca5",
-    "src/native/catalog.json": "9db1fb729d1ae5a5c8b7e41cb43d0ca1fdf9d702839d936e4a43cc55c7606ebb",
-    "src/native/mod.rs": "140289c19958c8715729f75193ebe0fdf275d19bc36cf6dc8ddf3c8503f12b41",
-    "src/native/pixels.rs": "ec2692550dc992f79ee3239751b54c963626a01754987af7ab40fedf658b56b1",
-    "src/native/providers.rs": "2e16f746226f2ebf80024490b5c73eb07960001247d0970b5c1bdd673116e05e",
-    "src/native/spatial.rs": "a6cc899bd72883bc875a3d5ea24bc9884a1b21e7fa7945fe697b384088359019",
-    "src/native/timed.rs": "c658a9e2150606aabdc0db3b5261ed6456ddbc9472c2e79b9e08beb15bf82655",
+    "src/native/catalog.json": "8d95a9e0769b9f88635843ccde7d770eb43828daf9dd70f6e446487a9dcd390e",
+    "src/native/mod.rs": "d0c434094a476dd0fa50ecdfc497cc737d8f4894d425f487d4e4b5e3b2d04ab7",
+    "src/native/pixels.rs": "3f6cc7db0e69316255ef0824fec398762acba9c879746eb045fdb0a9a2f029d4",
+    "src/native/providers.rs": "1eecb5e773f203c4e5409adbae7287c5870fd8175625f4562d1b47c853e9385d",
+    "src/native/selection.rs": "cbfdb608879c16cf42b215339f3695d54382fb8b5d0abab6f4aa8ca87c155d2c",
+    "src/native/spatial.rs": "c6bf0cabebc0f8a3b38fc61f0e799ae605bb314ae93299e38fae2d996e464445",
+    "src/native/timed.rs": "cf84494465ab781521f43329090096fad1a4c23f0a996fdeceba6f753aca059d",
     "src/open_dmx.rs": "04179035f0b1361372fdad5dec13d8ae3bb97ae65fd66ff864249f71adfbe35c",
     "src/open_dmx/d2xx.rs": "1c3ab106e482e863bc1c1f4e6e37d1f3c71a4338045fdaa4c2e50d3c7e7fdd1d",
     "src/open_dmx/macos.rs": "d085004ab6a04463288df80743b9d2aa1491cbee6f921d72a6411b336c95ad0a",
@@ -37,7 +38,7 @@
     "src/plugins.rs": "2d94db94737f10fdb6516f56e9050ce47909fbeb8eafe855695fc9c4670d555f",
     "src/position_takeover.rs": "150209a804f11bc85d5364b3911b0f45207e3a76cd88586c1011c62ca46c1a43",
     "src/runtime.rs": "8366a26501543e926be43d64668bbbe8efa22d450a03dd9babedb95b308da39e",
-    "src/scenic.rs": "4ec4bb66ecf735810181e8b3823300f12643f9f5911ef60be0d3751307b146a8",
+    "src/scenic.rs": "4ff6874b9f5c4cb323e4504205b3702f243f4179684cdf5926fe22aff630808e",
     "src/session.rs": "27d924840972e5824d568e6e8c4d18acafeffbe6c0b91991707d0e4428bb25e1",
     "src/session/storage.rs": "7d45548ef8cb277e693e97b812d17ceb876ef92c848060b5a3bb31f32c033482",
     "src/show.rs": "71402ca995ccea6db7b70553a4078c1b8a2fa70606a263d634611002fa500c89",
@@ -47,6 +48,6 @@
     "src/storage_formats.rs": "cd1aed8059e76b16072a3beef196a2ea5f8e64f6024b34d47d3fa79171771b18",
     "src/usage.rs": "f81de68de4fd749d0e944cba03f9c3b8bbcb2ab03e7dd53a9fd6d029d8e44fd5",
     "src/wire.rs": "32d022c60fb0fb66aee2c2057436fbbfc259ee6fb6a65bebfd24b85572cdb5c8",
-    "web/block-metadata.json": "2fb1c3e5771c2ca1f41e981cea8b72a1c7712f492f87ce8a5d90241745f1f82e"
+    "web/block-metadata.json": "c12d9f8aa9557fa6b37b6e42b89aed8ed9dffb7cb33e77c7d6e029f078dad109"
   }
 }

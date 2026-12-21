@@ -14,11 +14,14 @@ pub struct Filter {
     order: Vec<String>,
     pub query: String,
     pub category: String,
+    pub tag: String,
 }
 
 struct Entry {
     key: &'static str,
     group: &'static str,
+    tags: BTreeSet<&'static str>,
+    aliases: Vec<String>,
     name: String,
     path: String,
     words: Vec<String>,
@@ -33,15 +36,30 @@ fn index() -> &'static [Entry] {
                 let key = b.key;
                 let name = title(key).to_lowercase();
                 let path = key.to_lowercase();
-                let group = key.split('.').next().unwrap_or(key);
+                let string = |k: &str| b.info.get(k).and_then(Value::as_str);
+                let terms = |k: &str| {
+                    b.info
+                        .get(k)
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                };
+                let group = string("category").unwrap_or_default();
+                let tags = terms("tags").filter(|&tag| tag != group).collect();
+                let aliases = terms("keywords").map(str::to_lowercase).collect::<Vec<_>>();
                 let words = name
                     .split_whitespace()
                     .chain(path.split('.'))
+                    .chain(aliases.iter().flat_map(|s| s.split_whitespace()))
                     .map(str::to_string)
                     .collect();
                 Entry {
                     key,
                     group,
+                    tags,
+                    aliases,
                     name,
                     path,
                     words,
@@ -92,6 +110,12 @@ impl Entry {
         if q.is_empty() || self.name == q || self.path == q {
             return Some(0);
         }
+        if select_block::preset(self.key, q).is_some() {
+            return Some(0);
+        }
+        if self.aliases.iter().any(|alias| alias == q) {
+            return Some(1);
+        }
         let mut score = 0;
         for token in q.split_whitespace() {
             score += if self.name.starts_with(token) || self.path.starts_with(token) {
@@ -124,7 +148,9 @@ impl Filter {
         let q = self.query.trim().to_lowercase();
         let mut results = Vec::new();
         for item in index() {
-            if !self.category.is_empty() && item.group != self.category {
+            if (!self.category.is_empty() && item.group != self.category)
+                || (!self.tag.is_empty() && !item.tags.contains(self.tag.as_str()))
+            {
                 continue;
             }
             let Some(rank) = item.score(&q) else { continue };
@@ -224,13 +250,12 @@ pub fn category_button(c: &mut Canvas, b: Box2, filter: &Filter, key: &str) {
         "Favorites, recent, suggestions and project palettes",
     );
     let b = b.part(split + 3., 0., b.w - split - 3., b.h);
-    let all = filter.category.is_empty();
-    let label = if all && b.w < 155. {
-        if b.w < 115. { "All" } else { "Category" }
-    } else if all {
-        "All categories"
-    } else {
-        &filter.category
+    let all = filter.category.is_empty() && filter.tag.is_empty();
+    let label = match (filter.category.as_str(), filter.tag.as_str()) {
+        ("", "") => "Filters".to_owned(),
+        (verb, "") => verb.into(),
+        ("", tag) => tag.into(),
+        (verb, tag) => format!("{verb} · {tag}"),
     };
     let col = if all { DIM } else { MINT };
     c.outline(
@@ -239,14 +264,24 @@ pub fn category_button(c: &mut Canvas, b: Box2, filter: &Filter, key: &str) {
         if all { 0x182333 } else { 0x203d3d },
         if b.has(c.at) { MINT } else { EDGE },
     );
-    c.icon(
-        b.at() + p(9., 7.),
-        crate::menu::category(&filter.category),
-        15.,
-        col,
-    );
-    c.label(b.part(32., 0., b.w - 60., b.h), label, 12.8, col);
-    c.icon(b.at() + p(b.w - 24., 7.), "chevron-down", 15., col);
+    let combined = !filter.category.is_empty() && !filter.tag.is_empty();
+    if combined && b.w < 185. {
+        c.caption(b.part(8., 0., b.w - 25., 14.), &filter.category, 10.5, col);
+        c.caption(b.part(8., 13., b.w - 25., 15.), &filter.tag, 11.2, WHITE);
+    } else {
+        let icon = b.w >= 126. || all;
+        if icon {
+            c.icon(
+                b.at() + p(8., 7.),
+                crate::menu::category(&filter.category),
+                15.,
+                col,
+            );
+        }
+        let start = if icon { 26. } else { 8. };
+        c.caption(b.part(start, 0., b.w - start - 19., b.h), &label, 12., col);
+    }
+    c.icon(b.at() + p(b.w - 19., 7.), "chevron-down", 14., col);
     c.hit(b, key, format!("Filter Blocks · {label}"));
 }
 
@@ -329,16 +364,61 @@ impl Studio {
         true
     }
     pub fn categories(&mut self, key: &str) {
+        self.filter_page(key, 0)
+    }
+    pub fn filter_page(&mut self, key: &str, page: usize) {
         let mut groups = BTreeMap::new();
+        let mut tags = BTreeMap::new();
+        let current = self
+            .picker
+            .as_ref()
+            .map_or(&self.browser.filter, |m| &m.filter);
         for item in index() {
-            *groups.entry(item.group).or_insert(0usize) += 1
+            let in_source =
+                current.source == Source::All || current.order.iter().any(|id| id == item.key);
+            if !in_source {
+                continue;
+            }
+            if current.tag.is_empty() || item.tags.contains(current.tag.as_str()) {
+                *groups.entry(item.group).or_insert(0usize) += 1;
+            }
+            for tag in &item.tags {
+                let count = tags.entry(*tag).or_insert(0usize);
+                if current.category.is_empty() || current.category == item.group {
+                    *count += 1
+                }
+            }
         }
-        let mut rows = vec![("category:".into(), "All categories".into())];
+        let mut rows = vec![
+            ("category:".into(), "All verbs".into()),
+            ("tag:".into(), "All tags".into()),
+        ];
+        for name in ["Create", "Modify", "Combine", "Action"] {
+            let count = groups.get(name).copied().unwrap_or(0);
+            rows.push((format!("category:{name}"), format!("{name}   {count}")));
+        }
+        let limit = (((self.size.y - 40.) / 35.) as usize)
+            .saturating_sub(4)
+            .max(1)
+            * 2;
+        let pages = tags.len().div_ceil(limit).max(1);
+        let page = page.min(pages - 1);
         rows.extend(
-            groups
-                .into_iter()
-                .map(|(name, count)| (format!("category:{name}"), format!("{name}   {count}"))),
+            tags.into_iter()
+                .skip(page * limit)
+                .take(limit)
+                .map(|(name, count)| (format!("tag:{name}"), format!("{name}   {count}"))),
         );
+        if pages > 1 {
+            rows.push((
+                format!("tagpage:{}", (page + pages - 1) % pages),
+                "Previous".into(),
+            ));
+            rows.push((
+                format!("tagpage:{}", (page + 1) % pages),
+                format!("Next · {}/{}", page + 1, pages),
+            ));
+        }
         let pos = self
             .canvas
             .hits
@@ -349,7 +429,7 @@ impl Studio {
     }
     pub fn paint_categories(&self, c: &mut Canvas, menu: &Popup) {
         let rows = menu.rows.len().div_ceil(2);
-        let size = p((self.size.x - 16.).min(348.), 14. + rows as f32 * 31.);
+        let size = p((self.size.x - 16.).min(406.), 22. + rows as f32 * 35.);
         let stride = (size.x - 14.) * 0.5;
         let pos = menu
             .pos
@@ -366,16 +446,26 @@ impl Studio {
         for (i, (k, name)) in menu.rows.iter().enumerate() {
             let a = b.part(
                 7. + (i % 2) as f32 * stride,
-                7. + (i / 2) as f32 * 31.,
+                7. + (i / 2) as f32 * 35. + if i >= 6 { 8. } else { 0. },
                 stride - 2.,
                 30.,
             );
-            let selected = k.strip_prefix("category:") == Some(current.category.as_str());
+            let selected = k.strip_prefix("category:") == Some(current.category.as_str())
+                || k.strip_prefix("tag:") == Some(current.tag.as_str());
+            if i == 6 {
+                c.fill(b.part(12., 115., b.w - 24., 1.), 0., EDGE);
+            }
             if selected || a.has(self.at) {
                 c.fill(a, 5., if selected { 0x203d3d } else { HOVER })
             }
             let (label, count) = name.split_once("   ").unwrap_or((name, ""));
-            let symbol = crate::menu::category(k.strip_prefix("category:").unwrap_or(""));
+            let symbol = if k.starts_with("tag:") {
+                if selected { "check" } else { "filter" }
+            } else if k.starts_with("tagpage:") {
+                "chevron-right"
+            } else {
+                crate::menu::category(k.strip_prefix("category:").unwrap_or(""))
+            };
             c.icon(
                 a.at() + p(8., 7.5),
                 symbol,
@@ -431,8 +521,38 @@ mod tests {
         assert_eq!(find("oscilator", "Create")[0], "Create.Value.LFO");
     }
     #[test]
+    fn tags_intersect_verbs_and_presets_are_searchable() {
+        let mut s = Studio::new();
+        s.action("category:Modify");
+        s.action("tag:Value");
+        assert!(!s.browser.choices.is_empty());
+        for k in &s.browser.choices {
+            let entry = index().iter().find(|e| e.key == *k).unwrap();
+            assert!(entry.tags.contains("Value") && entry.group == "Modify");
+        }
+        s.action("category:");
+        assert_eq!(s.browser.filter.tag, "Value");
+        s.action("tag:");
+        assert_eq!(s.browser.choices.len(), index().len());
+        assert_eq!(find("crossfade", "Combine")[0], select_block::SELECT);
+        assert_eq!(find("Pick.Group", "Combine")[0], select_block::SWITCH);
+        for key in [
+            "Create.Value.Counter",
+            "Create.Value.FixtureIndex",
+            "Create.Value.Clock",
+            "Create.Value.Audio.BPM",
+            "Create.Value.Controller.Index",
+        ] {
+            assert!(s.browser.choices.contains(&key), "{key}");
+        }
+    }
+    #[test]
     fn every_block_belongs_to_one_category() {
         let groups = index().iter().map(|e| e.group).collect::<BTreeSet<_>>();
+        assert_eq!(
+            groups,
+            BTreeSet::from(["Create", "Modify", "Combine", "Action"])
+        );
         let keys = groups
             .into_iter()
             .flat_map(|g| find("", g))

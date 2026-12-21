@@ -34,6 +34,7 @@ pub fn widget(name: &str) -> &'static str {
 pub fn category(name: &str) -> &'static str {
     match name {
         "Assign" => "workflow",
+        "Action" => "activity",
         "Combine" => "combine",
         "Convert" => "convert",
         "Create" => "spark",
@@ -428,7 +429,7 @@ mod tests {
         }
         s.categories("categories");
         for (key, _) in &s.popup.as_ref().unwrap().rows {
-            let group = key.strip_prefix("category:").unwrap();
+            let Some(group) = key.strip_prefix("category:") else { continue };
             if !group.is_empty() {
                 assert_ne!(category(group), "grid-3x3", "{group}");
             }

@@ -65,9 +65,28 @@ impl Personal {
         if !enabled() {
             return Self::default();
         }
-        crate::storage::store(KEY, None)
+        let mut data: Self = crate::storage::store(KEY, None)
             .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        data.upgrade();
+        data
+    }
+    fn upgrade(&mut self) {
+        let update = |k: &mut String| *k = select_block::canonical(k).to_owned();
+        let mut seen = BTreeSet::new();
+        for k in &mut self.favorites {
+            update(k)
+        }
+        self.favorites.retain(|k| seen.insert(k.clone()));
+        for event in &mut self.history {
+            update(&mut event.key);
+            if let Some((owner, _)) = &mut event.context.driver {
+                update(owner)
+            }
+            if let Some(neighbor) = &mut event.context.neighbor {
+                update(neighbor)
+            }
+        }
     }
     pub fn save(&self) -> Result<(), String> {
         if !enabled() {
@@ -186,4 +205,32 @@ impl Studio {
             self.say(e)
         }
     }
+}
+
+#[test]
+fn migrated_favorites_keep_first_position_and_canonical_ids() {
+    let mut data = Personal {
+        favorites: [
+            "Pick.Time",
+            "Combine.Crossfade",
+            "Pick.Group",
+            "Pick.LTP",
+            "Pick.Audio.Power",
+            "Plugin.Missing",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect(),
+        ..Default::default()
+    };
+    data.upgrade();
+    assert_eq!(
+        data.favorites,
+        [
+            "Combine.Switch",
+            "Combine.Select",
+            "Combine.Priority",
+            "Plugin.Missing"
+        ]
+    );
 }
