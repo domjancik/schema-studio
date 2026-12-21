@@ -1,6 +1,6 @@
 {
-  "branch": "codex/selector-consolidation",
-  "revision": "c01bda03ac4b6d05b9eb438124bb96315c81bf43",
+  "branch": "main",
+  "revision": "c265b871362e9c38ad4c2ea4bdfa595f20719116",
   "prefix": "",
   "files": {
     "src/artnet.rs": "556ef8cb181f09dbeea229f12df4fa5e6996ac0b82f32ccb0dcb87e2ec21a41d",
