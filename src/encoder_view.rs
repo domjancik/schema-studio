@@ -25,30 +25,236 @@ fn arrow(c: &mut Canvas, b: Box2, key: &str, label: &str, v: P, active: bool) {
         c.hit(b, format!("dial:{key}"), label)
     }
 }
+// Related controls share a single surface. Each segment keeps its own
+// full-height touch target, independent of the length of the label.
+fn stepper(c: &mut Canvas, r: Box2, key: &str, label: &str, more: bool, side: f32) -> Box2 {
+    c.outline(r, 9., 0x172334, 0x304056);
+    for (prefix, x, sign) in [("prev", 0., -1.), ("next", r.w - side, 1.)] {
+        let b = r.part(x, 0., side, r.h);
+        if more && b.has(c.at) {
+            c.fill(b.inset(2.), 7., HOVER)
+        }
+        let at = b.center() + p(sign * 2., 0.);
+        for dy in [-4., 4.] {
+            c.line(
+                at,
+                at + p(-sign * 4., dy),
+                1.8,
+                if more { MINT } else { 0x53657c },
+            )
+        }
+        let line = b.center().x - sign * b.w * 0.5;
+        c.line(
+            p(line, r.y + r.h * 0.24),
+            p(line, r.end().y - r.h * 0.24),
+            1.,
+            0x38495c,
+        );
+        if more {
+            let id = if key.is_empty() {
+                prefix.to_owned()
+            } else {
+                format!("{prefix}-{key}")
+            };
+            c.hit(
+                b,
+                format!("dial:{id}"),
+                format!("{} {label}", if sign < 0. { "Previous" } else { "Next" }),
+            )
+        }
+    }
+    r.part(side, 0., r.w - 2. * side, r.h)
+}
+fn dropdown(c: &mut Canvas, b: Box2) {
+    if b.has(c.at) {
+        c.fill(b.inset(2.), 5., HOVER)
+    }
+    c.icon(
+        p(b.end().x - 19., b.center().y - 7.),
+        "chevron-down",
+        14.,
+        DIM,
+    );
+}
 fn pair(c: &mut Canvas, q: Box2, text: &str, key: &str, enabled: bool) {
-    let side = q.h.min(42.).min((q.w - 48.) * 0.5);
-    for (a, x, v) in [("prev", 0., -P::X), ("next", q.w - side, P::X)] {
-        arrow(
-            c,
-            q.part(x, 0., side, q.h),
-            &format!("{a}-{key}"),
-            &format!("{} {key}", if a == "prev" { "Previous" } else { "Next" }),
-            v,
-            enabled,
-        )
+    let room = if key == "layer" { 44. } else { 78. };
+    let side = ((q.w - room) * 0.5).round().clamp(26., q.h.min(44.));
+    let b = stepper(c, q, key, key, enabled, side);
+    let font = if q.w < 140. { 12. } else { 13. };
+    let mut t = b.part(3., 0., b.w - 6., b.h);
+    if width(text, font) + 22. <= b.w {
+        dropdown(c, b);
+        t.w -= 15.;
     }
-    let b = q.part(side, 0., q.w - 2. * side, q.h);
-    c.fill(b.inset(2.), 7., if b.has(c.at) { HOVER } else { 0x162331 });
-    center(c, b.part(3., 0., b.w - 18., b.h), text, 12., WHITE);
-    let tip = p(b.end().x - 10., b.center().y + 2.);
-    for dx in [-3., 3.] {
-        c.line(tip, tip + p(dx, -3.), 1.5, MINT);
-    }
+    center(c, t, text, font, WHITE);
     c.hit(
         b,
         format!("refs:dial-{key}"),
         format!("Choose {key} · {text}"),
     );
+}
+
+impl Studio {
+    fn paint_hand_header(
+        &self,
+        c: &mut Canvas,
+        g: &grid::Grid,
+        key: &str,
+        name: &str,
+        label: &str,
+        property: &str,
+        driven: bool,
+    ) {
+        let fixture = self
+            .doc
+            .fixture_index()
+            .map(|i| self.doc.project.fixtures[i].name.as_str())
+            .unwrap_or("Director");
+        pair(
+            c,
+            g.fixture,
+            fixture,
+            "fixture",
+            !self.doc.project.fixtures.is_empty(),
+        );
+        let layer = self.doc.layer + 1;
+        pair(
+            c,
+            g.layer,
+            &format!("L{layer}"),
+            "layer",
+            self.doc.layers().len() > 1,
+        );
+        c.action(g.close, "dial:close", "x", "Close Handheld", WHITE);
+
+        if self.doc.node().is_none() {
+            return;
+        }
+        let row = g.parameter;
+        let driver = self.hand_driver().is_some();
+        let color = self.wheel_rgb(
+            key,
+            self.drag
+                .as_ref()
+                .filter(|d| d.encoder.is_some())
+                .map(|d| d.change),
+        );
+        // Keep step targets fixed as the chosen property gains or loses a
+        // driver, color swatch or other contextual action.
+        let middle = if self.hand_fields().len() > 1 {
+            let edge = (row.w * 0.12).round().clamp(30., 44.).min(row.h);
+            stepper(c, row, "", "parameter", true, edge)
+        } else {
+            c.outline(row, 9., 0x172334, 0x304056);
+            row
+        };
+        let full = if row.w >= 312. { 88. } else { 78. };
+        let icon_only =
+            driver && !driven && color.is_none() && width(label, 13.) + full + 36. > middle.w;
+        let extra = if icon_only {
+            40.
+        } else if driver {
+            full
+        } else if color.is_some() {
+            row.h
+        } else {
+            0.
+        };
+        let accessory = middle.part(middle.w - extra - 4., 0., extra, row.h);
+        let b = middle.part(
+            0.,
+            0.,
+            middle.w - extra - if extra > 0. { 8. } else { 0. },
+            row.h,
+        );
+        let has_field = self.hand_field().is_some();
+        if has_field {
+            dropdown(c, b);
+            c.hit(b, "refs:dial-params", format!("Choose parameter · {label}"));
+        }
+        let text = b.part(9., 0., b.w - if has_field { 31. } else { 18. }, b.h);
+        let compact = row.h < 43.;
+        let inset = if compact { 2. } else { 4. };
+        let line = if compact { 15. } else { 18. };
+        let start = (text.h * 0.5 - line).round();
+        c.caption(
+            text.part(0., start, text.w, line),
+            name,
+            if compact { 11. } else { 12. },
+            DIM,
+        );
+        let font = if compact {
+            13.
+        } else {
+            ((text.w - 1.) / width(label, 1.).max(1.))
+                .floor()
+                .clamp(12., 15.)
+        };
+        let primary = text.part(0., start + line, text.w, line);
+        c.bold(
+            primary.at() + p(0., (line - font * 1.15) * 0.5),
+            crate::panel_kit::fit(label, text.w - 2., font),
+            font,
+            WHITE,
+        );
+
+        if driver {
+            let b = if color.is_some() {
+                accessory.part(0., 0., (extra - 4.) * 0.5, row.h)
+            } else {
+                accessory
+            };
+            if driven && color.is_none() {
+                c.outline(
+                    b.part(0., inset, b.w, b.h - 2. * inset),
+                    7.,
+                    0x25213a,
+                    0x554b75,
+                );
+                let caption = b.part(2., start, b.w - 4., line);
+                center(c, caption, "Driver", if compact { 11. } else { 12. }, LILAC);
+                let live = self.driven_label(self.doc.node().unwrap(), property);
+                let number = caption.shift(p(0., line));
+                if live.parse::<f64>().is_ok() {
+                    let anchor = number.center().x + readout::width("0.000", font, true) * 0.5;
+                    c.parameter(
+                        number.part(0., 0., (anchor - number.x + 1.).min(number.w), number.h),
+                        &live,
+                        font,
+                        MINT,
+                        true,
+                    );
+                } else {
+                    center(c, number, &live, font, MINT);
+                }
+                c.hit(b, "dial:edit-driver", format!("Manage driver · {property}"));
+            } else {
+                c.action(
+                    b.part(0., inset, b.w, b.h - 2. * inset),
+                    "dial:edit-driver",
+                    "cable",
+                    if driven { "Driver" } else { "+ Driver" },
+                    if driven { LILAC } else { WHITE },
+                );
+                if (color.is_some() || icon_only) && !driven {
+                    c.icon(p(b.end().x - 14., b.y + inset + 3.), "plus", 11., MINT)
+                }
+            }
+        }
+        if let Some((_, tint, _)) = color {
+            let sw = if driver {
+                accessory.part((extra + 4.) * 0.5, 0., (extra - 4.) * 0.5, row.h)
+            } else {
+                accessory
+            };
+            c.fill(
+                sw.inset(inset + 1.),
+                5.,
+                color_input::parse(&tint).unwrap_or(WHITE),
+            );
+            c.hit(sw, "dial:color", "Open color picker");
+        }
+    }
 }
 // The value and the moving surface have separate hit boxes. Leave room
 // above the drum for a thumb, even on a short phone with browser chrome.
@@ -64,9 +270,9 @@ fn paint_encoder(
 ) {
     let tone = if fine { LILAC } else { MINT };
     let norm = ((val - s.min) / (s.max - s.min)).clamp(0., 1.);
-    let height = (r.h * 0.33).clamp(32., 50.);
+    let height = (r.h * 0.35).round().clamp(32., 50.);
     let display = r.part(0., 0., r.w, height);
-    let drum_h = (r.h - height - 8.).min((r.h * 0.49).clamp(44., 74.));
+    let drum_h = (r.h - height - 6.).min((r.h * 0.53).round().clamp(44., 78.));
     let drum = r.part(0., r.h - drum_h, r.w, drum_h);
     let t = if let Some(label) = choice {
         label.to_owned()
@@ -150,7 +356,7 @@ fn paint_encoder(
 
     // Project the knurling onto the visible half of a cylinder. The spacing
     // contracts toward the edges. The center moves one pixel per swipe pixel.
-    let face = drum.inset(2.);
+    let face = drum;
     c.outline(
         face,
         10.,
@@ -223,41 +429,10 @@ impl Studio {
         c.fill(b.shift(p(0., 4.)), 15., 0x070a12);
         c.outline(b, 14., BASE, 0x425974);
         c.hit(b, "dial:body", "Precision controls");
-        let q = b.inset(8.);
+        let q = if hand { grid::content(b) } else { b.inset(8.) };
         if self.editing_hand() {
             self.paint_hand_edit(c, q);
             return;
-        }
-        let compact = q.h < 259. && hand;
-        let header = if compact {
-            ((q.h - 98.) / 4.).clamp(31., 38.)
-        } else {
-            41.
-        };
-        let gap = if compact { 1. } else { 5. };
-        let mut y = 0.;
-        if hand {
-            let f = self
-                .doc
-                .fixture_index()
-                .map(|i| self.doc.project.fixtures[i].name.as_str())
-                .unwrap_or("Director");
-            let fw = q.w - 128.;
-            pair(
-                c,
-                q.part(0., y, fw, header),
-                f,
-                "fixture",
-                !self.doc.project.fixtures.is_empty(),
-            );
-            pair(
-                c,
-                q.part(fw + 5., y, 123., header),
-                &format!("L{}", self.doc.layer + 1),
-                "layer",
-                self.doc.layers().len() > 1,
-            );
-            y += header + gap;
         }
         let key = self.dial_target().unwrap_or_default();
         let field = self.hand_field();
@@ -303,165 +478,116 @@ impl Studio {
             label = "No parameters".into()
         }
         let driven = block && node.is_some_and(|n| n.drivers.contains_key(property));
-        let info = q.part(6., y, q.w - header - 97., header);
-        let extra = q.part(q.w - header - 90., y, 84., header);
-        let driver = self.hand_driver().is_some();
-        let swatch = key.starts_with("rgb:");
-        let extra = if driver {
-            let b = if swatch {
-                extra.part(0., 0., 40., header)
-            } else {
-                extra
-            };
-            if driven && !swatch {
-                c.outline(b, 6., 0x242139, 0x5c5084);
-                center(c, b.part(0., 0., b.w, header * 0.46), "Driver", 11., LILAC);
+        let (space, wheel, buttons) = if hand {
+            let g = grid::Grid::new(q);
+            self.paint_hand_header(c, &g, &key, &name, &label, property, driven);
+            if node.is_none() {
+                let area = q.part(0., g.parameter.y - q.y, q.w, g.pad.end().y - g.parameter.y);
+                let m = area.center();
+                c.icon(m - p(12., 34.), "layers", 24., DIM);
                 center(
                     c,
-                    b.part(2., header * 0.44, b.w - 4., header * 0.56),
-                    &self.driven_label(node.unwrap(), property),
+                    area.part(0., area.h * 0.5 - 3., area.w, 24.),
+                    "Empty layer",
+                    16.,
+                    WHITE,
+                );
+                center(
+                    c,
+                    area.part(0., area.h * 0.5 + 22., area.w, 18.),
+                    "Add the first Block to this layer.",
                     13.,
-                    MINT,
+                    DIM,
                 );
-                c.hit(b, "dial:edit-driver", format!("Manage driver · {property}"));
-            } else {
-                c.action(
-                    b,
-                    "dial:edit-driver",
-                    "cable",
-                    if driven { "Driver" } else { "+ Driver" },
-                    if driven { LILAC } else { WHITE },
-                );
-                if swatch && !driven {
-                    c.icon(p(b.end().x - 14., b.y + 3.), "plus", 11., MINT);
-                }
+                c.action(g.edit, "dial:edit", "pencil", "Edit layer", WHITE);
+                c.action(g.adjust, "dial:edit-start", "plus", "Start Stack", MINT);
+                return;
             }
-            extra.part(44., 0., 40., header)
+            c.action(g.edit, "dial:edit", "pencil", "Edit Block", MINT);
+            (g.pad, g.wheel, g.adjust)
         } else {
-            extra
-        };
-        if driven && !swatch && !driver {
-            let v = self.driven_label(node.unwrap(), property);
-            c.caption(extra.part(0., 0., extra.w, header * 0.44), "LIVE", 10., DIM);
-            c.caption(
-                extra.part(0., header * 0.44, extra.w, header * 0.56),
-                &v,
-                14.,
-                MINT,
+            let header = 41.;
+            let y = 0.;
+            let gap = 5.;
+            let info = q.part(6., y, q.w - header - 97., header);
+            let extra = q.part(q.w - header - 90., y, 84., header);
+            if driven && !key.starts_with("rgb:") {
+                let v = self.driven_label(node.unwrap(), property);
+                center(c, extra.part(0., 0., extra.w, 18.), "Live", 12., DIM);
+                center(c, extra.part(0., 18., extra.w, 23.), &v, 14., MINT);
+            } else if let Some((_, color, _)) = self.wheel_rgb(
+                &key,
+                self.drag
+                    .as_ref()
+                    .filter(|d| d.encoder.is_some())
+                    .map(|d| d.change),
+            ) {
+                c.outline(
+                    extra.inset(2.),
+                    7.,
+                    color_input::parse(&color).unwrap_or(WHITE),
+                    EDGE,
+                );
+                c.hit(extra, "dial:color", "Open color picker");
+            } else if block && !self.desk.open {
+                c.btn(extra, "dial:hand", "Handheld", false);
+            }
+            c.caption(info.part(0., 0., info.w, 18.), &name, 12., DIM);
+            c.caption(info.part(0., 18., info.w, 23.), &label, 14., WHITE);
+            if !key.is_empty() {
+                c.hit(info, "dial:exact", format!("Edit {label}"))
+            }
+            c.action(
+                q.part(q.w - header, y, header, header),
+                "dial:close",
+                "x",
+                "Close precision controls",
+                WHITE,
             );
-        } else if let Some((_, color, _)) = self.wheel_rgb(
-            &key,
-            self.drag
-                .as_ref()
-                .filter(|d| d.encoder.is_some())
-                .map(|d| d.change),
-        ) {
-            let tint = color_input::parse(&color).unwrap_or(WHITE);
-            c.outline(extra.inset(2.), 7., tint, EDGE);
-            c.hit(extra, "dial:color", "Open color picker");
-        } else if field.is_some() && !driver {
-            let index = self
-                .hand_fields()
-                .iter()
-                .position(|p| p.key == key)
-                .unwrap_or(0)
-                + 1;
-            center(
-                c,
-                extra.part(0., 0., extra.w - 18., extra.h),
-                &format!("{index} / {}", self.hand_fields().len()),
-                12.,
-                MINT,
-            );
-        } else if !hand && block && !self.desk.open {
-            c.btn(extra, "dial:hand", "Handheld", false);
-        }
-        let info = if hand && (driver || driven || swatch) {
-            info.part(0., 0., info.w - 18., info.h)
-        } else {
-            info
-        };
-        c.caption(info.part(0., 0., info.w, header * 0.44), &name, 11., DIM);
-        c.caption(
-            info.part(0., header * 0.44, info.w, header * 0.56),
-            &label,
-            14.,
-            WHITE,
-        );
-        if hand && field.is_some() {
-            let drop = if driver || driven || swatch {
-                info.part(0., 0., info.w + 18., info.h)
+            let y = header + gap;
+            let ctrl_h = q.h - y;
+            let rail = if block { header + gap } else { 0. };
+            let side = (q.w * 0.49).min(185.);
+            let wheel = q.part(q.w - side - 5., y, side, ctrl_h - rail);
+            let left = q.part(0., y, q.w - side - 8., ctrl_h);
+            let buttons = if block {
+                let count = 5.;
+                let slot = ((q.w - 4.) / count).min(65.);
+                let b = q.part(
+                    (q.w - count * slot) * 0.5,
+                    q.h - header,
+                    count * slot,
+                    header,
+                );
+                let more = self.hand_fields().len() > 1;
+                arrow(
+                    c,
+                    b.part(0., 0., slot - 4., header),
+                    "prev",
+                    "Previous parameter",
+                    -P::X,
+                    more,
+                );
+                arrow(
+                    c,
+                    b.part(slot * 4. + 4., 0., slot - 4., header),
+                    "next",
+                    "Next parameter",
+                    P::X,
+                    more,
+                );
+                b.part(slot, 0., slot * 3., header)
             } else {
-                q.part(6., y, q.w - header - 12., header)
+                left.part(0., ctrl_h - header, left.w, header)
             };
-            c.icon(
-                p(drop.end().x - 17., drop.center().y - 7.),
-                "chevron-down",
-                14.,
-                MINT,
-            );
-            c.hit(
-                drop,
-                "refs:dial-params",
-                format!("Choose parameter · {label}"),
-            );
-        } else if !key.is_empty() {
-            c.hit(info, "dial:exact", format!("Edit {label}"))
-        }
-        c.action(
-            q.part(q.w - header, y, header, header),
-            "dial:close",
-            "x",
-            "Close precision controls",
-            WHITE,
-        );
-        y += header + gap;
-        let ctrl_h = q.h - y;
-        let rail = if block { header + gap } else { 0. };
-        let side = (q.w * 0.49).min(185.);
-        let wheel = q.part(q.w - side - 5., y, side, ctrl_h - rail);
-        let left = q.part(0., y, q.w - side - 8., ctrl_h);
-        let buttons = if block {
-            let count = if hand { 6. } else { 5. };
-            let slot = ((q.w - 4.) / count).min(65.);
-            let b = q.part(
-                (q.w - count * slot) * 0.5,
-                q.h - header,
-                count * slot,
-                header,
-            );
-            if hand {
-                c.btn(
-                    b.part(slot * 5. + 4., 0., slot - 4., header),
-                    "dial:edit",
-                    "Edit",
-                    true,
-                );
-            }
-            let more = self.hand_fields().len() > 1;
-            arrow(
-                c,
-                b.part(0., 0., slot - 4., header),
-                "prev",
-                "Previous parameter",
-                -P::X,
-                more,
-            );
-            arrow(
-                c,
-                b.part(slot * 4. + 4., 0., slot - 4., header),
-                "next",
-                "Next parameter",
-                P::X,
-                more,
-            );
-            b.part(slot, 0., slot * 3., header)
-        } else {
-            left.part(0., ctrl_h - header, left.w, header)
+            let space = left.part(0., 0., left.w, ctrl_h - header - gap);
+
+            (space, wheel, buttons)
         };
-        let space = left.part(0., 0., left.w, ctrl_h - header - gap);
+        let header = buttons.h;
         if hand {
-            let cell = (space.h / 3.).min(space.w / 3.);
+            let stride = space.size() / 3.;
+            let cell = stride - P::splat(if space.h < 105. { 2. } else { 4. });
             let m = space.center();
             let all = self.stack_order();
             for (id, text, step, dir) in [
@@ -470,14 +596,14 @@ impl Studio {
                 ("left", "Previous Block in row", Step::Previous, -P::X),
                 ("right", "Next Block in row", Step::Next, P::X),
             ] {
-                let at = m + dir * cell - P::splat(cell * 0.5);
+                let at = m + dir * stride - cell * 0.5;
                 let enabled = tree_step_from(&all, self.doc.selection, step, None).is_some()
                     || id == "parent" && !self.doc.route.is_empty()
                     || id == "child" && node.is_some_and(|n| !n.children.is_empty());
-                arrow(c, rect(at.x, at.y, cell, cell), id, text, dir, enabled)
+                arrow(c, rect(at.x, at.y, cell.x, cell.y), id, text, dir, enabled)
             }
             if driven || !self.doc.route.is_empty() {
-                let b = rect(m.x - cell * 0.5, m.y - cell * 0.5, cell, cell);
+                let b = rect(m.x - cell.x * 0.5, m.y - cell.y * 0.5, cell.x, cell.y);
                 c.outline(b.inset(2.), 9., 0x2a2540, 0x5c5084);
                 c.icon(
                     m - P::splat(9.),
@@ -527,7 +653,7 @@ impl Studio {
                 Kind::Case => ("Edit input", "pencil"),
                 _ => ("Edit value", "pencil"),
             };
-            let tile = wheel.part(-3., wheel.h * 0.08, wheel.w + 6., wheel.h * 0.84);
+            let tile = wheel;
             c.outline(
                 tile,
                 12.,
@@ -587,7 +713,7 @@ impl Studio {
                     hue,
                 );
                 // Keep Fine and List legible when the deck is beside the Stack.
-                let width = (buttons.w / 3.).min((buttons.w - 51.) * 0.5);
+                let width = ((buttons.w - 8.) / 3.).min((buttons.w - 57.) * 0.5).floor();
                 for (x, k, label, icon) in [
                     (0., "minus", "Decrease", "minus"),
                     (buttons.w - width, "plus", "Increase", "plus"),
@@ -598,7 +724,7 @@ impl Studio {
                     c.hit(b, format!("dial:{k}"), label);
                 }
                 c.btn(
-                    buttons.part(width + 3., 0., buttons.w - 2. * width - 6., header),
+                    buttons.part(width + 4., 0., buttons.w - 2. * width - 8., header),
                     if choice.is_some() {
                         "dial:exact"
                     } else {
@@ -611,17 +737,7 @@ impl Studio {
                 c.btn(wheel, "dial:exact", &choice, false);
             }
         } else {
-            center(
-                c,
-                wheel,
-                if node.is_some() {
-                    "No dial available"
-                } else {
-                    "Edit to start"
-                },
-                13.,
-                DIM,
-            )
+            center(c, wheel, "No dial available", 13., DIM)
         }
     }
 }

@@ -1,6 +1,8 @@
 //! Studio adapter for the framework encoder and navigation actions.
 //! This is transient view state. Values and history always belong to existing controls.
 use crate::*;
+#[path = "handheld_grid.rs"]
+mod grid;
 #[path = "handheld_params.rs"]
 mod params;
 use params::{Kind, Parameter};
@@ -37,17 +39,21 @@ pub(crate) fn sheet(size: P, hand: bool) -> Box2 {
         42.
     };
     let side = size.x >= 550. && size.y < 530.;
-    let w = (size.x - 12.).min(if side { size.x * 0.48 } else { 412. });
+    let w = (size.x - 12.).min(if side {
+        size.x * if hand { 0.54 } else { 0.48 }
+    } else {
+        412.
+    });
     let max = if mobile && !side && hand {
-        (size.y - bottom - 268.).max(205.)
+        (size.y - bottom - 250.).max(212.)
     } else {
         size.y - bottom - 68.
     };
-    // Reserve more of a short portrait viewport for the Stack.
+    // Leave the Stack visible above a deck that scales with the usable viewport.
     let cap = if hand && mobile && !side {
-        (size.y - 372.).clamp(266., 302.)
+        (size.y * 0.5).round().clamp(294., 344.)
     } else if hand {
-        302.
+        344.
     } else {
         248.
     };

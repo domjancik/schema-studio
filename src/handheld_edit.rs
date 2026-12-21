@@ -293,6 +293,10 @@ impl Studio {
         if k.starts_with("edit-driver-") {
             return self.driver_action(k);
         }
+        if k == "edit-start" && self.doc.node().is_none() {
+            self.hand_action("edit")?;
+            return self.hand_picker("input");
+        }
         if k == "edit" {
             self.show_quick(false);
             self.dial.edit = Some(Panel {
@@ -365,12 +369,7 @@ impl Studio {
     }
 }
 
-// Five equal rows keep confirmation controls at the same height in landscape.
-fn cell(q: Box2, row: usize, col: usize, cols: usize) -> Box2 {
-    let h = (q.h + 5.) / 5.;
-    let w = (q.w + 5.) / cols as f32;
-    q.part(col as f32 * w, row as f32 * h, w - 5., h - 5.)
-}
+use super::grid::cell;
 impl Studio {
     fn paint_hand_driver(&self, c: &mut Canvas, q: Box2, key: &str, confirm: bool) {
         let Some(n) = self.doc.node() else { return };
@@ -410,12 +409,7 @@ impl Studio {
                 14.,
                 WHITE,
             );
-            c.caption(
-                row(2),
-                "Open the driver to edit or exchange its Block.",
-                12.,
-                DIM,
-            );
+            c.caption(row(2), "Open the driver to edit or replace it.", 12., DIM);
             c.action(
                 row(3),
                 "dial:edit-driver-add",
@@ -476,14 +470,14 @@ impl Studio {
                     cell(q, 3, 0, 2),
                     "dial:edit-driver-min",
                     "sliders-horizontal",
-                    "From · wheel",
+                    "From",
                     WHITE,
                 );
                 c.action(
                     cell(q, 3, 1, 2),
                     "dial:edit-driver-max",
                     "sliders-horizontal",
-                    "To · wheel",
+                    "To",
                     WHITE,
                 );
             }
@@ -547,7 +541,7 @@ impl Studio {
             c.caption(
                 heading.part(37., 0., q.w - 40., heading.h),
                 &format!("{banner}  ·  {}  #{}", title(&n.behavior), n.id),
-                14.,
+                15.,
                 WHITE,
             );
         } else {

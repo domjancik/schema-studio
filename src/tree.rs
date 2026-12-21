@@ -649,7 +649,7 @@ impl Studio {
                     carried: None,
                 }
                 .paint(c, a, pre, None, &mut motion);
-            } else if !lift {
+            } else if !lift && !self.layout.phone.handheld {
                 c.label(
                     r.part(30., r.h * 0.4, r.w - 60., 36.),
                     "Click + to add a Block or drag one here",

@@ -686,6 +686,75 @@ fn hand_color_driver_is_shared_by_channels_and_has_no_numeric_range() {
 }
 
 #[test]
+fn handheld_grid_keeps_shared_edges_and_no_overlapping_actions() {
+    let mut s = open();
+    for size in [
+        p(320., 568.),
+        p(360., 640.),
+        p(390., 844.),
+        p(568., 320.),
+        p(740., 360.),
+        p(1280., 800.),
+    ] {
+        s.frame(size);
+        let grid = grid::Grid::new(grid::content(sheet(size, true)));
+        let target = |key: &str| s.canvas.hits.iter().rev().find(|h| h.key == key).unwrap().r;
+        assert_eq!(grid.fixture.x, grid.edit.x);
+        assert_eq!(grid.layer.x, target("dial:exact").x);
+        assert_eq!(target("dial:exact").x, target("dial:minus").x);
+        assert_eq!(target("dial:turn").end().x, target("dial:plus").end().x);
+        assert_eq!(target("dial:edit").y, target("dial:fine").y);
+        assert_eq!(target("dial:edit").end().y, target("dial:plus").end().y);
+        let first = target("dial:next").center();
+        let prev = target("dial:prev").center();
+        let buttons: Vec<_> = s
+            .canvas
+            .hits
+            .iter()
+            .filter(|h| {
+                h.key != "dial:body"
+                    && (h.key.starts_with("dial:") || h.key.starts_with("refs:dial-"))
+            })
+            .collect();
+        for (i, b) in buttons.iter().enumerate() {
+            for other in &buttons[..i] {
+                assert!(
+                    !other.r.intersects(b.r),
+                    "{} overlaps {} on {size:?}",
+                    b.key,
+                    other.key
+                );
+            }
+        }
+        press(&mut s, "dial:child");
+        for _ in 0..5 {
+            s.frame(size);
+            assert_eq!(s.canvas.find(first).unwrap().key, "dial:next");
+            assert_eq!(s.canvas.find(prev).unwrap().key, "dial:prev");
+            press(&mut s, "dial:next");
+        }
+        press(&mut s, "dial:parent");
+    }
+    assert!(s.undo.is_empty());
+}
+
+#[test]
+fn handheld_empty_layer_starts_from_one_button_and_keeps_history_available() {
+    let mut s = open();
+    press(&mut s, "dial:next-layer");
+    press(&mut s, "dial:edit-start");
+    assert!(s.picker.is_some());
+    s.action("pick:Create.Color");
+    assert_eq!(s.doc.node().unwrap().behavior, "Create.Color");
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-undo");
+    assert!(s.doc.node().is_none());
+    press(&mut s, "dial:edit");
+    press(&mut s, "dial:edit-redo");
+    assert_eq!(s.doc.node().unwrap().behavior, "Create.Color");
+}
+
+#[test]
 fn wheel_and_handheld_keep_targets_reachable() {
     for size in [
         p(568., 320.),

@@ -25,7 +25,7 @@ fn advance(ch: char) -> f32 {
 pub fn width(s: &str, h: f32) -> f32 {
     s.chars().map(advance).sum::<f32>() * h
 }
-fn fit(s: &str, space: f32, h: f32) -> String {
+pub(crate) fn fit(s: &str, space: f32, h: f32) -> String {
     if space <= 0. {
         return String::new();
     }
