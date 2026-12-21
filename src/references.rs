@@ -230,7 +230,52 @@ impl Studio {
         let source = n.and_then(|x| provider(x, k));
         let create =
             source.is_some() || matches!(k, "mapgroups" | "groupnames" | "op:Group" | "Channel");
-        if k == "fixturemodel" {
+        if key == "dial-fixture" {
+            if self.multi {
+                return Err("Finish multiple selection before switching fixtures".into());
+            }
+            title = "Choose fixture".into();
+            hint = "No matching fixtures".into();
+            selected.push(d.fixture.clone());
+            choices.push(Choice::new(DIR, "Director", "Project stack"));
+            for f in &p.fixtures {
+                choices.push(Choice::new(
+                    &f.id,
+                    &f.name,
+                    &format!(
+                        "{} · {} · {}",
+                        f.id,
+                        map_add::output_name(&f.output),
+                        map_add::address(f)
+                    ),
+                ));
+            }
+        } else if key == "dial-layer" {
+            title = "Choose layer".into();
+            hint = "No matching layers".into();
+            selected.push(d.layer.to_string());
+            let layers = d.layers();
+            // Fixtures without authored content still have an editable first layer.
+            for i in 0..layers.len().max(1) {
+                let label = format!("L{}", i + 1);
+                let (name, detail) = match layers.get(i).and_then(Option::as_ref) {
+                    Some(stack) => {
+                        let name = if stack.name.trim().is_empty() {
+                            label
+                        } else {
+                            format!("{label} · {}", stack.name)
+                        };
+                        let state = if stack.enabled { "" } else { "Disabled · " };
+                        (
+                            name,
+                            format!("{state}{}", crate::title(&stack.root.behavior)),
+                        )
+                    }
+                    None => (label, "Empty layer".into()),
+                };
+                choices.push(Choice::new(&i.to_string(), &name, &detail));
+            }
+        } else if k == "fixturemodel" {
             let f = &p.fixtures[d.fixture_index().ok_or("Select a fixture")?];
             let count = f.pixel_positions.len();
             title = format!("Model · {}", f.name);
@@ -711,6 +756,7 @@ impl Studio {
         }
         let id = m.selected.first().cloned().unwrap_or_default();
         match m.key.as_str() {
+            "dial-fixture" | "dial-layer" => self.jump_dial(&m.key, &id),
             "fixturemodel" => self.select_fixture_model(&id),
             "groupnames" => self.write("fixture:groups", json!(m.selected)),
             "showgroup" => {
@@ -877,9 +923,16 @@ impl Selector {
         } else {
             8.
         };
+        // Keep the Handheld search field still as matches narrow down.
+        let hand = matches!(self.key.as_str(), "dial-fixture" | "dial-layer");
+        let count = if hand {
+            self.choices.len()
+        } else {
+            self.filtered.len()
+        };
         let capacity = (((size.y - 108. - footer) / 46.) as usize)
             .clamp(1, 8)
-            .min(self.filtered.len().max(1));
+            .min(count.max(1));
         self.rows.layout(self.filtered.len(), capacity, 46.);
         let w = (size.x - 16.).clamp(160., 366.);
         let h = 88. + 46. * capacity as f32 + footer;
@@ -888,7 +941,9 @@ impl Selector {
         } else {
             self.anchor.x - w * 0.72
         };
-        let y = if size.x < 540. {
+        let y = if hand && phone::compact(size) {
+            size.y - phone::nav(size) - h - 5.
+        } else if size.x < 540. {
             12.
         } else {
             self.anchor.y - 60.
@@ -932,7 +987,9 @@ impl Selector {
         c.hit(r, "ref:body", "Choose an item");
         c.icon(
             r.at() + p(14., 13.),
-            if self.key == "fixturemodel" {
+            if self.key == "dial-fixture" {
+                "lamp-ceiling"
+            } else if self.key == "fixturemodel" {
                 "box"
             } else {
                 "layers"

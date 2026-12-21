@@ -43,6 +43,60 @@ fn semantic_path_has_no_history_and_driver_returns_to_owner() {
     assert!(!s.layout.phone.handheld);
 }
 #[test]
+fn handheld_pickers_jump_without_writing_or_losing_the_current_driver() {
+    let mut s = open();
+    let original = json!(s.doc.project);
+    s.action("dial:driver");
+    let driver = s.doc.selection;
+    for (key, row) in [("fixture", 1), ("layer", 0)] {
+        s.action(&format!("refs:dial-{key}"));
+        assert!(s.selector.is_some());
+        s.action(&format!("ref:{row}"));
+        assert_eq!(s.doc.selection, driver);
+        assert_eq!(s.doc.route.len(), 1);
+    }
+    s.action("refs:dial-fixture");
+    s.action("ref:0");
+    assert_eq!(s.doc.fixture, DIR);
+    s.action("refs:dial-fixture");
+    let menu = s.selector.as_mut().unwrap();
+    let bounds = menu.bounds;
+    menu.query = "fixture-2".into();
+    menu.filter();
+    s.frame(s.size);
+    let filtered = s.selector.as_ref().unwrap().bounds;
+    assert_eq!(bounds.y, filtered.y);
+    s.key("enter", false);
+    assert_eq!(s.doc.fixture, "fixture-2");
+    s.action("refs:dial-layer");
+    s.action("ref:1");
+    assert_eq!(s.doc.layer, 1);
+    s.action("refs:dial-layer");
+    s.key("escape", false);
+    assert!(s.selector.is_none());
+    assert_eq!(s.doc.layer, 1);
+    s.action("dial:prev-layer");
+    assert_eq!(s.doc.layer, 0);
+    assert!(s.dial.hand && s.dial.open);
+    assert_eq!(json!(s.doc.project), original);
+    assert!(s.undo.is_empty());
+}
+#[test]
+fn handheld_picker_rejects_stale_targets_and_preserves_multiple_selection() {
+    let mut s = open();
+    s.multi = true;
+    assert!(s.open_reference("dial-fixture").is_err());
+    assert!(s.selector.is_none());
+    s.multi = false;
+    s.action("refs:dial-layer");
+    s.action("dial:next-fixture");
+    assert!(s.reference_action("1").is_err());
+    assert_eq!(s.doc.fixture, "fixture-2");
+    assert_eq!(s.doc.layer, 0);
+    assert!(s.selector.is_none());
+    assert!(s.undo.is_empty());
+}
+#[test]
 fn mapped_driver_endpoint_round_trip_and_undo() {
     let mut s = open();
     s.action("dial:next");
@@ -146,6 +200,8 @@ fn wheel_and_handheld_keep_targets_reachable() {
             "dial:child",
             "dial:next",
             "dial:next-fixture",
+            "refs:dial-fixture",
+            "refs:dial-layer",
         ] {
             let b = s.canvas.hits.iter().find(|h| h.key == key).unwrap().r;
             assert!(

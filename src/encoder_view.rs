@@ -26,7 +26,7 @@ fn arrow(c: &mut Canvas, b: Box2, key: &str, label: &str, v: P, active: bool) {
     }
 }
 fn pair(c: &mut Canvas, q: Box2, text: &str, key: &str, enabled: bool) {
-    let side = q.h.min(42.);
+    let side = q.h.min(42.).min((q.w - 48.) * 0.5);
     for (a, x, v) in [("prev", 0., -P::X), ("next", q.w - side, P::X)] {
         arrow(
             c,
@@ -37,12 +37,17 @@ fn pair(c: &mut Canvas, q: Box2, text: &str, key: &str, enabled: bool) {
             enabled,
         )
     }
-    center(
-        c,
-        q.part(side + 3., 0., q.w - 2. * side - 6., q.h),
-        text,
-        12.,
-        WHITE,
+    let b = q.part(side, 0., q.w - 2. * side, q.h);
+    c.fill(b.inset(2.), 7., if b.has(c.at) { HOVER } else { 0x162331 });
+    center(c, b.part(3., 0., b.w - 18., b.h), text, 12., WHITE);
+    let tip = p(b.end().x - 10., b.center().y + 2.);
+    for dx in [-3., 3.] {
+        c.line(tip, tip + p(dx, -3.), 1.5, MINT);
+    }
+    c.hit(
+        b,
+        format!("refs:dial-{key}"),
+        format!("Choose {key} · {text}"),
     );
 }
 fn paint_encoder(c: &mut Canvas, r: Box2, val: f64, s: Scale, fine: bool, active: bool) {

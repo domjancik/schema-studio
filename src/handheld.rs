@@ -273,6 +273,19 @@ impl Studio {
         self.sync_dial();
         Ok(())
     }
+    pub(crate) fn jump_dial(&mut self, key: &str, id: &str) -> Result<(), String> {
+        match key {
+            "dial-fixture" if self.multi => {
+                return Err("Finish multiple selection before switching fixtures".into());
+            }
+            "dial-fixture" if self.doc.fixture != id => self.action(&format!("fixturepick:{id}")),
+            "dial-layer" if id != self.doc.layer.to_string() => self.action(&format!("layer:{id}")),
+            _ => return Ok(()),
+        }
+        self.dial.last_child = None;
+        self.sync_dial();
+        Ok(())
+    }
     fn navigate_dial(&mut self, intent: Intent) -> Result<(), String> {
         use Intent::*;
         match intent {
@@ -307,23 +320,19 @@ impl Studio {
                 let Some(to) = step(index, count + 1, dir, true) else {
                     return Ok(());
                 };
-                if self.multi {
-                    return Err("Finish multiple selection before stepping fixtures".into());
-                }
                 let fixture = self
                     .doc
                     .project
                     .fixtures
                     .get(to)
                     .map(|f| f.id.as_str())
-                    .unwrap_or(DIR);
-                self.action(&format!("fixturepick:{fixture}"));
-                self.dial.last_child = None;
+                    .unwrap_or(DIR)
+                    .to_owned();
+                self.jump_dial("dial-fixture", &fixture)?;
             }
             Layer(dir) => {
                 if let Some(i) = step(self.doc.layer, self.doc.layers().len(), dir, true) {
-                    self.action(&format!("layer:{i}"));
-                    self.dial.last_child = None;
+                    self.jump_dial("dial-layer", &i.to_string())?;
                 }
             }
             Parameter(dir) => {
