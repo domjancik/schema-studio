@@ -14,8 +14,11 @@ pub(crate) fn nav(size: P) -> f32 {
 }
 // Drawing and gesture anchoring must agree when the short landscape view
 // collapses the duplicate Stack header.
-pub fn body(size: P, pane: Box2, name: &str) -> Box2 {
-    let title = if name == "Stack" && size.y < 500. {
+pub(crate) fn hand_nav(size:P)->f32 {
+    if size.y < 740. {44.} else {nav(size)}
+}
+pub fn body(size: P, pane: Box2, name: &str, handheld:bool) -> Box2 {
+    let title = if name == "Stack" && (size.y < 500. || handheld && size.y<740. && compact(size)) {
         1.
     } else {
         39.
@@ -209,7 +212,7 @@ impl Studio {
             .and_then(|id| self.layout.kind(id))
             .unwrap_or(&self.layout.phone.panel);
         let active=if self.layout.phone.handheld {"Stack"}else{active};
-        let height = nav(self.size);
+        let height = if self.layout.phone.handheld {hand_nav(self.size)} else {nav(self.size)};
         let bar = rect(0., h - height, w, height);
         c.fill(bar, 0., 0x101722);
         c.line(bar.at(), bar.at() + p(w, 0.), 1., EDGE);
@@ -239,7 +242,9 @@ impl Studio {
                 c.fill(b.part((tab - 24.) / 2., 0., 24., 2.), 1., MINT)
             }
             let x = b.center().x - crate::panel_kit::width(title, 11.5) * 0.5;
-            if height < 50. {
+            if height < 50. && tab<100. {
+                c.icon(b.center()-P::splat(10.),icon,20.,tone);
+            } else if height < 50. {
                 c.icon(p(x - 13., b.center().y - 9.), icon, 18., tone);
                 c.text(p(x + 12., b.center().y - 7.), title, 11.5, tone)
             } else {

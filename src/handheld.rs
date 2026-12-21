@@ -1,6 +1,9 @@
 //! Studio adapter for the framework encoder and navigation actions.
 //! This is transient view state. Values and history always belong to existing controls.
 use crate::*;
+#[path = "handheld_params.rs"]
+mod params;
+use params::{Kind, Parameter};
 #[path = "handheld_edit.rs"]
 mod structure;
 pub(crate) use structure::reveal;
@@ -18,13 +21,21 @@ pub(crate) struct Deck {
     hand: bool,
     fine: bool,
     key: String,
+    fields: Vec<Parameter>,
+    revision: u64,
     anchor: Option<(String, usize, u64, u32, bool, usize)>,
     last_child: Option<u64>,
     edit: Option<structure::Panel>,
 }
 pub(crate) fn sheet(size: P, hand: bool) -> Box2 {
     let mobile = phone::compact(size);
-    let bottom = if mobile { phone::nav(size) } else { 42. };
+    let bottom = if mobile && hand {
+        phone::hand_nav(size)
+    } else if mobile {
+        phone::nav(size)
+    } else {
+        42.
+    };
     let side = size.x >= 550. && size.y < 530.;
     let w = (size.x - 12.).min(if side { size.x * 0.48 } else { 412. });
     let max = if mobile && !side && hand {
@@ -32,7 +43,15 @@ pub(crate) fn sheet(size: P, hand: bool) -> Box2 {
     } else {
         size.y - bottom - 68.
     };
-    let h = max.min(if hand { 302. } else { 248. }).max(1.);
+    // Reserve more of a short portrait viewport for the Stack.
+    let cap = if hand && mobile && !side {
+        (size.y - 372.).clamp(266., 302.)
+    } else if hand {
+        302.
+    } else {
+        248.
+    };
+    let h = max.min(cap).max(1.);
     rect(
         if mobile && !side {
             (size.x - w) * 0.5
@@ -44,7 +63,15 @@ pub(crate) fn sheet(size: P, hand: bool) -> Box2 {
         h,
     )
 }
+// VisualViewport can remain short for several frames after a text field closes.
+// Suspend the deck until it fits again without discarding navigation or selection.
+fn has_room(size: P) -> bool {
+    size.x >= 290. && size.y >= 310.
+}
 pub fn workspace(q: Box2, size: P) -> Box2 {
+    if !has_room(size) {
+        return q;
+    }
     let b = sheet(size, true);
     if size.x >= 550. && size.y < 530. {
         q.part(0., 0., b.x - q.x - 5., q.h)
@@ -59,7 +86,11 @@ fn scale(k: &str, [min, max]: [f64; 2]) -> Scale {
     if k.starts_with("rgb:") {
         return Scale {
             min: 0.,
-            max: 255.,
+            max: if k.starts_with("rgb:Hue:") {
+                359.
+            } else {
+                255.
+            },
             quantum: 1.,
         };
     }
@@ -98,7 +129,11 @@ impl Studio {
     pub fn sync_dial(&mut self) {
         self.check_hand_edit();
         if self.dial.open
-            && (self.size.x < 290. || self.size.y < 310. || (self.dial.hand && self.desk.open))
+            && (if self.dial.hand {
+                self.desk.open
+            } else {
+                !has_room(self.size)
+            })
         {
             self.close_dial();
         }
@@ -116,51 +151,38 @@ impl Studio {
                 return;
             }
             self.dial.anchor = Some(anchor);
-            let options = self.dial_options();
-            if !options.contains(&self.dial.key) {
-                self.dial.key = options.into_iter().next().unwrap_or_default()
-            }
+            self.refresh_parameters();
+        } else if self.dial.hand && self.serial != self.dial.revision {
+            self.refresh_parameters();
         }
     }
-    fn dial_options(&self) -> Vec<String> {
-        let Some(n) = self.doc.node() else {
-            return vec![];
-        };
-        let meta = scenic::catalog().iter().find(|spec| spec.key == n.behavior);
-        let mut keys = Vec::new();
-        for (k, v) in select_block::parameters(n) {
-            if v.as_str()
-                .is_some_and(|s| color_picker::is_color(&format!("prop:{k}"), s))
-            {
-                for channel in ["Red", "Green", "Blue"] {
-                    keys.push(format!("rgb:{channel}:{k}"))
-                }
-                continue;
-            }
-            if !v.is_number()
-                || select_block::slot(n, &k, &v).is_some()
-                || meta.is_some_and(|m| m.info.get("options").and_then(|o| o.get(&k)).is_some())
-                || references::label(&self.doc.project, n, &k, &v).is_some()
-            {
-                continue;
-            }
-            keys.push(format!("prop:{k}"));
-            if n.drivers.contains_key(&k)
-                && (n.driver_ranges.contains_key(&k)
-                    || n.behavior != select_block::SELECT
-                    || k != "Value")
-            {
-                keys.extend([format!("min:{k}"), format!("max:{k}")]);
-            }
+    fn refresh_parameters(&mut self) {
+        self.dial.fields = self.parameters_for_dial(self.dial.hand);
+        self.dial.revision = self.serial;
+        if !self.dial.fields.iter().any(|p| p.key == self.dial.key) {
+            self.dial.key = self
+                .dial
+                .fields
+                .first()
+                .map(|p| p.key.clone())
+                .unwrap_or_default();
         }
-        keys
     }
-    pub fn wheel_rgb(&self, key: &str, new: Option<f64>) -> Option<(String, String, u8)> {
+    pub fn wheel_rgb(&self, key: &str, new: Option<f64>) -> Option<(String, String, u16)> {
         let (component, k) = key.strip_prefix("rgb:")?.split_once(':')?;
         let property = format!("prop:{k}");
         let raw = self.read(&property);
         let before = raw.as_str()?;
         let rgb = color_input::parse(before).ok()?;
+        if component == "Hue" {
+            let mut hsv = color_input::to_hsv(rgb);
+            let old = hsv[0].round() as u16 % 360;
+            if let Some(h) = new {
+                hsv[0] = h;
+            }
+            let after = color_input::hex(color_input::from_hsv(hsv));
+            return Some((property, color_input::normalize(&after, before).ok()?, old));
+        }
         let shift = match component {
             "Red" => 16,
             "Green" => 8,
@@ -170,18 +192,25 @@ impl Studio {
         let old = ((rgb >> shift) & 255) as u8;
         let val = new.map_or(old, |x| x.round().clamp(0., 255.) as u8);
         let after = color_input::hex((rgb & !(255 << shift)) | ((val as u32) << shift));
-        Some((property, color_input::normalize(&after, before).ok()?, old))
+        Some((
+            property,
+            color_input::normalize(&after, before).ok()?,
+            old.into(),
+        ))
     }
     pub fn dial_target(&self) -> Option<String> {
         if !self.dial.open || self.dial.anchor.as_ref() != Some(&self.dial_anchor()) {
             return None;
         }
         let k = &self.dial.key;
+        if self.dial.hand {
+            return self.hand_field().map(|p| p.key.clone());
+        }
         if k.is_empty() || !self.read(k).is_number() {
             return None;
         }
         if matches!(k.split(':').next(), Some("prop" | "min" | "max" | "rgb"))
-            && !self.dial_options().contains(k)
+            && !self.dial.fields.iter().any(|p| p.key == *k)
         {
             return None;
         }
@@ -190,7 +219,8 @@ impl Studio {
     pub fn open_wheel(&mut self, k: &str) -> bool {
         if !self.read(k).is_number()
             || k.starts_with("sample:")
-            || (k.starts_with("prop:") && !self.dial_options().iter().any(|key| key == k))
+            || (k.starts_with("prop:")
+                && !self.parameters_for_dial(false).iter().any(|p| p.key == k))
         {
             return false;
         }
@@ -201,11 +231,18 @@ impl Studio {
         self.focus.clear();
         self.dial.open = true;
         self.dial.key = k.to_string();
+        self.dial.fields = self.parameters_for_dial(self.dial.hand);
+        self.dial.revision = self.serial;
         self.dial.anchor = Some(self.dial_anchor());
         true
     }
     pub fn start_turn(&self, k: &str, v: f64, b: [f64; 2], r: Box2, q: P) -> Option<Encoder> {
-        Encoder::begin(scale(k, b), v, self.dial.fine, relative(r, q))
+        Encoder::begin(
+            self.wheel_scale(k, b),
+            v,
+            self.dial.fine && !k.starts_with("choice:"),
+            relative(r, q),
+        )
     }
     pub fn dial_key(&mut self, k: &str, ctrl: bool, shift: bool, alt: bool) -> bool {
         if !self.dial.open || ctrl || shift || alt || self.browser.editing {
@@ -251,6 +288,7 @@ impl Studio {
         }
         match a {
             "body" => return Ok(()),
+            "activate" => self.navigate_dial(Intent::Confirm)?,
             k if k == "edit" || k.starts_with("edit-") => return self.hand_action(k),
             "hand" | "wheel" => {
                 if self.dial.open && self.dial.hand == (a == "hand") {
@@ -259,23 +297,18 @@ impl Studio {
                 }
                 self.show_quick(false);
                 self.nav.keyboard = false;
-                let keys = self.dial_options();
-                let focus = self.focus.strip_prefix("slider:").unwrap_or("");
-                let key = keys
-                    .iter()
-                    .find(|k| *k == focus || **k == self.dial.key)
-                    .or(keys.first())
-                    .cloned()
-                    .unwrap_or_default();
-                self.focus.clear();
-                self.dial.key = key;
                 self.dial.open = true;
                 self.dial.hand = a == "hand";
+                if let Some(k) = self.focus.strip_prefix("slider:") {
+                    self.dial.key = k.to_string()
+                }
+                self.refresh_parameters();
+                self.focus.clear();
                 self.dial.anchor = Some(self.dial_anchor());
                 self.layout.phone.handheld = self.dial.hand;
             }
             "driver" => {
-                let key = self.dial.key.split_once(':').map(|(_, k)| k).unwrap_or("");
+                let key = self.hand_field().map(|p| p.property.as_str()).unwrap_or("");
                 if self.doc.node().is_some_and(|n| n.drivers.contains_key(key)) {
                     self.action(&format!("drive:{key}"));
                 } else if !self.doc.route.is_empty() {
@@ -355,7 +388,7 @@ impl Studio {
                 }
             }
             Parameter(dir) => {
-                if self.dial.open
+                if !self.dial.hand
                     && !matches!(
                         self.dial.key.split(':').next(),
                         Some("prop" | "min" | "max" | "rgb")
@@ -363,21 +396,28 @@ impl Studio {
                 {
                     return Ok(());
                 }
-                let keys = self.dial_options();
-                if keys.is_empty() {
-                    return Err("No numeric parameters here".into());
+                let fields = &self.dial.fields;
+                let current = fields.iter().position(|p| p.key == self.dial.key);
+                if let Some(i) = ui_core::interaction::next(fields.len(), current, dir == Previous)
+                {
+                    self.dial.key = fields[i].key.clone();
+                    self.focus.clear();
                 }
-                let current = keys.iter().position(|k| *k == self.dial.key);
-                let i = ui_core::interaction::next(keys.len(), current, dir == Previous).unwrap();
-                self.open_wheel(&keys[i]);
             }
             Fine => self.dial.fine = !self.dial.fine,
             Cancel => self.close_dial(),
             Confirm | Adjust(_) => {
-                let key = self.dial_target().ok_or("Open a numeric parameter first")?;
+                if self.adjust_field(if let Adjust(dir) = intent {
+                    Some(dir)
+                } else {
+                    None
+                })? {
+                    return Ok(());
+                }
+                let key = self.dial_target().ok_or("Select a parameter first")?;
                 if let Adjust(dir) = intent {
                     let x = self.read(&key).as_f64().ok_or("Invalid parameter")?;
-                    let s = scale(&key, self.range(&key, x));
+                    let s = self.wheel_scale(&key, self.range(&key, x));
                     if s.valid() {
                         let next = s.nudge(x, dir, self.dial.fine);
                         if next != x {

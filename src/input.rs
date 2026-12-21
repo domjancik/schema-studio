@@ -148,7 +148,11 @@ impl Studio {
     pub fn range(&self, k: &str, x: f64) -> [f64; 2] {
         if let Some((op, key)) = k.split_once(':') {
             match op {
+                "rgb" if key.starts_with("Hue:")=>return [0.,359.],
                 "rgb"=>return [0.,255.],
+                "choice"=>return [0.,self.choice_options(key).len().saturating_sub(1) as f64],
+                "component" if key.ends_with(":prop:Position")=>return [x.min(-12.),x.max(12.)],
+                "component" if key.ends_with(":prop:Rotation")=>return [x.min(-1.),x.max(1.)],
                 "min" | "max" if let Some(n) = self.doc.node() => return Self::range_domain(n, key),
                 "nodeparam" => return self.node.param_range(key, x),
                 "sample" => return self.nav.guide.host.range(key, x),
@@ -238,6 +242,7 @@ impl Studio {
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         let node = self.doc.node();
         match op {
+            "choice" => node.map(|n|prop(n,x)).unwrap_or_default(),
             "rgb" => json!(self.wheel_rgb(k,None).map(|(_,_,x)|x)),
             "caseat" => json!(node.map(|n| select_block::read(n,num(x) as usize)).unwrap_or_default()),
             "guidequery" => json!(self.nav.guide.query),
@@ -320,8 +325,14 @@ impl Studio {
     pub fn write(&mut self, k: &str, v: Value) -> Result<(), String> {
         let (op, x) = k.split_once(':').unwrap_or((k, ""));
         match op {
+            "choice" => {
+                let index=v.as_f64().filter(|i| i.fract()==0. && *i>=0. && *i<self.choice_options(x).len() as f64).ok_or("Choose an available option")? as usize;
+                if self.read(k).as_f64()==Some(index as f64) {return Ok(())}
+                return self.execute(&format!("option:{index}:prop:{x}"),None)
+            }
             "rgb" => {
-                let x=v.as_f64().filter(|x|(0.0..=255.).contains(x)).ok_or("Enter 0–255")?;
+                let max=if x.starts_with("Hue:"){359.}else{255.};
+                let x=v.as_f64().filter(|x|(0.0..=max).contains(x)).ok_or("Channel out of range")?;
                 let (property,color,_)=self.wheel_rgb(k,Some(x)).ok_or("Choose a color first")?;
                 return self.write(&property,json!(color));
             }
@@ -2138,7 +2149,10 @@ impl Studio {
                     let key = x.to_owned();
                     let val = d.change;
                     self.stream = self.time;
-                    if key.starts_with("rgb:") {
+                    if key.starts_with("choice:") {
+                        // Only a committed enum choice may change the active mode or clear cases.
+                        return;
+                    } else if key.starts_with("rgb:") {
                         // The color preview lane samples the drag on the next frame.
                         return;
                     } else if let Some(local) = key.strip_prefix("sample:") {
@@ -2251,7 +2265,7 @@ impl Studio {
                 if d.start.distance(d.r.center()) < d.r.w*0.26 {self.action("dial:exact")}
                 return
             }
-            if d.change==d.value {self.publish(true);return}
+            if d.change==d.value {if !x.starts_with("choice:"){self.publish(true)}return}
         }
         if !d.moved {
             if op == "map"

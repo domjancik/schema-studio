@@ -237,6 +237,183 @@ fn hand_exchange_retains_block_id_and_refreshes_wheel_options() {
     assert!(s.dial.hand && !s.editing_hand());
 }
 
+fn with_block(key: &str) -> Studio {
+    let mut s = open();
+    s.edit("Choose Block", |d| {
+        let n = scenic::new_node(key, 1)?;
+        d.set_root(Some(n))?;
+        d.selection = 1;
+        Ok(())
+    })
+    .unwrap();
+    s.frame(p(360., 640.));
+    s
+}
+#[test]
+fn all_catalog_fields_have_handheld_controls() {
+    let mut s = open();
+    let mut seen = 0;
+    for spec in scenic::catalog() {
+        let Ok(n) = scenic::new_node(&spec.key, 1) else {
+            continue;
+        };
+        let params = select_block::parameters(&n);
+        s.doc.set_root(Some(n)).unwrap();
+        let fields = s.parameters_for_dial(true);
+        for (name, _) in params {
+            assert!(
+                fields.iter().any(|f| f.property == name),
+                "{} {name}",
+                spec.key
+            );
+            seen += 1;
+        }
+        for field in fields {
+            assert_eq!(
+                field.numeric(),
+                s.read(&field.key).is_number() && field.kind != Kind::Reference,
+                "{} {}",
+                spec.key,
+                field.key
+            );
+            let _ = field.display(&s);
+        }
+    }
+    assert!(seen > 100);
+}
+
+#[test]
+fn enum_steps_are_named_discrete_and_switch_mode_protects_cases() {
+    let mut s = with_block("Create.Value.LFO");
+    s.choose_parameter("choice:Type").unwrap();
+    let before = s.undo.len();
+    press(&mut s, "dial:plus");
+    assert_eq!(s.read("prop:Type"), json!(1));
+    assert_eq!(s.hand_field().unwrap().display(&s), "Triangle");
+    press(&mut s, "dial:exact");
+    press(&mut s, "ref:2");
+    assert_eq!(s.read("prop:Type"), json!(2));
+    assert_eq!(s.undo.len(), before + 2);
+    s.action("undo");
+    assert_eq!(s.read("prop:Type"), json!(1));
+    let mut s = with_block("Combine.Switch");
+    s.action("dial:edit");
+    s.action("dial:edit-input");
+    s.action("pick:Create.Value");
+    s.action("dial:parent");
+    s.write("caseat:0", json!("front")).unwrap();
+    s.sync_dial();
+    s.choose_parameter("choice:Mode").unwrap();
+    let before = s.doc.project.clone();
+    press(&mut s, "dial:plus");
+    assert!(s.popup.is_some());
+    assert_eq!(before, s.doc.project);
+    s.action("switchmode:1");
+    s.popup = None;
+    s.frame(s.size);
+    s.choose_parameter("caseat:0").unwrap();
+    press(&mut s, "dial:exact");
+    assert_eq!(s.field.as_ref().unwrap().key, "caseat:0");
+    assert!(s.write("caseat:0", json!("26:15")).is_err());
+    s.write("caseat:0", json!("23:15")).unwrap();
+    assert_eq!(s.read("prop:Cases")[0], "23:15");
+}
+#[test]
+fn field_types_keep_their_regular_editors_and_history() {
+    let mut s = with_block("Create.Position");
+    s.choose_parameter("component:1:prop:Position").unwrap();
+    press(&mut s, "dial:plus");
+    let v = s.read("prop:Position");
+    assert_eq!(v[0].as_f64(), Some(0.));
+    assert!(v[1].as_f64().unwrap() > 0.);
+    assert_eq!(v[2].as_f64(), Some(0.));
+    s.action("undo");
+    assert_eq!(s.read("prop:Position")[1].as_f64(), Some(0.));
+    let mut s = with_block("Create.Value.Control");
+    s.choose_parameter("prop:Label").unwrap();
+    press(&mut s, "dial:exact");
+    s.frame(p(360., 284.));
+    s.field.as_mut().unwrap().text = "Front wash".to_owned();
+    s.key("enter", false);
+    s.frame(p(360., 284.));
+    assert!(s.dial.hand && !s.canvas.hits.iter().any(|h| h.key == "dial:edit"));
+    s.frame(p(360., 640.));
+    assert_eq!(s.dial_target().as_deref(), Some("prop:Label"));
+    assert_eq!(s.read("prop:Label"), "Front wash");
+    s.choose_parameter("prop:Learn").unwrap();
+    press(&mut s, "dial:activate");
+    assert_eq!(s.read("prop:Learn"), true);
+    let mut s = with_block("Create.Reference.Fixture");
+    press(&mut s, "dial:exact");
+    let m = s.selector.as_mut().unwrap();
+    m.query = "fixture-2".into();
+    m.filter();
+    s.key("enter", false);
+    assert_eq!(s.read("prop:Fixture"), "fixture-2");
+}
+#[test]
+fn threshold_rows_and_color_edits_share_the_authored_values() {
+    let mut s = with_block("Combine.Select");
+    s.action("dial:edit");
+    s.action("dial:edit-input");
+    s.action("pick:Create.Value");
+    s.action("dial:parent");
+    s.write("choice:Mode", json!(2)).unwrap();
+    s.frame(s.size);
+    s.choose_parameter("caseat:0").unwrap();
+    press(&mut s, "dial:exact");
+    s.field.as_mut().unwrap().text = "0.375".to_owned();
+    s.key("enter", false);
+    assert_eq!(s.read("prop:Thresholds")[0], json!(0.375));
+    let mut s = with_block("Create.Color");
+    s.write("prop:Color", json!("#ff000088")).unwrap();
+    s.frame(s.size);
+    s.write("rgb:Hue:Color", json!(120)).unwrap();
+    assert_eq!(
+        s.read("prop:Color").as_str().unwrap().to_lowercase(),
+        "#00ff0088"
+    );
+    s.write("prop:Color", json!("#000000")).unwrap();
+    s.frame(s.size);
+    assert!(s.hand_fields().iter().any(|f| f.kind == Kind::Swatch));
+    assert!(!s.hand_fields().iter().any(|f| f.kind == Kind::Hue));
+}
+#[test]
+fn hold_opens_before_release_and_fires_once_even_after_resize() {
+    let mut s = Studio::new();
+    s.frame(p(360., 640.));
+    let mut t = touch::Contacts::default();
+    let at = s
+        .canvas
+        .hits
+        .iter()
+        .find(|h| h.key == "open:Stack")
+        .unwrap()
+        .r
+        .center();
+    t.contact(&mut s, 1, Started, at, 1.);
+    t.animate(&mut s, 1.49);
+    assert!(!s.dial.open);
+    t.animate(&mut s, 1.51);
+    assert!(s.dial.hand);
+    s.frame(p(360., 600.));
+    t.animate(&mut s, 2.);
+    t.contact(&mut s, 1, Ended, at, 2.1);
+    assert!(s.dial.hand);
+    assert!(s.stack_area.y < 66.);
+    assert!(s.undo.is_empty());
+    s.action("dial:close");
+    s.frame(p(360., 640.));
+    t.contact(&mut s, 2, Started, at, 3.);
+    t.contact(&mut s, 2, Cancelled, at, 3.1);
+    t.animate(&mut s, 4.);
+    assert!(!s.dial.open);
+    t.contact(&mut s, 3, Started, at, 5.);
+    t.contact(&mut s, 3, Moved, at - p(0., 20.), 5.05);
+    t.animate(&mut s, 6.);
+    assert!(!s.dial.open);
+}
+
 #[test]
 fn mapped_driver_endpoint_round_trip_and_undo() {
     let mut s = open();
@@ -262,6 +439,8 @@ fn rgb_channel_honors_opacity_and_other_components() {
     let mut s = open();
     s.action("dial:child");
     s.write("prop:Color", json!("#546abb88")).unwrap();
+    assert_eq!(s.dial_target().as_deref(), Some("rgb:Hue:Color"));
+    s.action("dial:next");
     assert_eq!(s.dial_target().as_deref(), Some("rgb:Red:Color"));
     s.action("dial:fine");
     s.action("dial:plus");

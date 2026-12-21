@@ -50,7 +50,16 @@ fn pair(c: &mut Canvas, q: Box2, text: &str, key: &str, enabled: bool) {
         format!("Choose {key} · {text}"),
     );
 }
-fn paint_encoder(c: &mut Canvas, r: Box2, val: f64, s: Scale, fine: bool, active: bool) {
+fn paint_encoder(
+    c: &mut Canvas,
+    r: Box2,
+    val: f64,
+    s: Scale,
+    fine: bool,
+    active: bool,
+    choice: Option<&str>,
+    hue: bool,
+) {
     let tone = if fine { LILAC } else { MINT };
     let m = r.center();
     let radius = r.w * 0.5;
@@ -58,20 +67,43 @@ fn paint_encoder(c: &mut Canvas, r: Box2, val: f64, s: Scale, fine: bool, active
     let unit = |n: f32| P::from_angle((n * 0.75 + 0.375) * std::f32::consts::TAU);
     c.dot(m, radius, if active { tone } else { 0x3b5064 });
     c.dot(m, radius - 1., 0x0b121e);
-    for i in 0..=48 {
-        let n = i as f32 / 48.;
+    let ticks = if choice.is_some() { s.max as usize } else { 48 };
+    for i in 0..=ticks {
+        let n = i as f32 / ticks as f32;
         let v = unit(n);
         c.line(
             m + v * (radius - 5.),
-            m + v * (radius - if i % 6 == 0 { 14. } else { 9. }),
-            if i % 6 == 0 { 2.3 } else { 1.5 },
-            if n <= norm { tone } else { 0x485870 },
+            m + v
+                * (radius
+                    - if choice.is_some() || i % 6 == 0 {
+                        14.
+                    } else {
+                        9.
+                    }),
+            if hue || choice.is_some() {
+                4.
+            } else if i % 6 == 0 {
+                2.3
+            } else {
+                1.5
+            },
+            if hue {
+                color_input::from_hsv([n as f64 * 359., 85., 100.])
+            } else if n <= norm {
+                tone
+            } else {
+                0x485870
+            },
         );
     }
     c.dot(m, radius - 17., 0x233144);
     c.dot(m, radius - 19., if active { 0x203848 } else { BASE });
     c.dot(m + unit(norm) * (radius - 11.), 4., tone);
-    let t = if val.abs() < 0.0000001 {
+    let t = if let Some(label) = choice {
+        label.to_owned()
+    } else if hue {
+        format!("{val:.0}°")
+    } else if val.abs() < 0.0000001 {
         "0".into()
     } else {
         format!("{val:.5}")
@@ -80,23 +112,31 @@ fn paint_encoder(c: &mut Canvas, r: Box2, val: f64, s: Scale, fine: bool, active
             .to_string()
     };
     let font = ((r.w - 35.) / width(&t, 1.).max(1.)).clamp(11., 21.);
-    center(c, r.part(1., radius - 21., r.w - 2., 30.), &t, font, WHITE);
+    center(c, r.part(5., radius - 21., r.w - 10., 30.), &t, font, WHITE);
     center(
         c,
         r.part(0., radius + 8., r.w, 17.),
-        if fine { "FINE" } else { "TAP TO TYPE" },
+        if choice.is_some() {
+            "CHOOSE"
+        } else if hue {
+            "PICK COLOR"
+        } else if fine {
+            "FINE"
+        } else {
+            "TAP TO TYPE"
+        },
         10.,
         tone,
     );
     c.hit(
         r,
         "dial:turn",
-        format!("Value {t} · Rotate rim or slide across center. Tap to type"),
+        format!("Value {t} · Turn or tap the center to edit"),
     );
 }
 impl Studio {
     pub fn paint_dial(&self, c: &mut Canvas) {
-        if !self.dial.open || self.picker.is_some() || self.live_open() {
+        if !self.dial.open || self.picker.is_some() || self.live_open() || !has_room(self.size) {
             return;
         }
         let hand = self.dial.hand;
@@ -115,7 +155,11 @@ impl Studio {
             return;
         }
         let compact = q.h < 259. && hand;
-        let header = if compact { 31. } else { 41. };
+        let header = if compact {
+            ((q.h - 98.) / 4.).clamp(31., 38.)
+        } else {
+            41.
+        };
         let gap = if compact { 1. } else { 5. };
         let mut y = 0.;
         if hand {
@@ -142,8 +186,10 @@ impl Studio {
             y += header + gap;
         }
         let key = self.dial_target().unwrap_or_default();
-        let block =
-            matches!(key.split(':').next(), Some("prop" | "min" | "max" | "rgb")) || key.is_empty();
+        let field = self.hand_field();
+        let block = hand
+            || matches!(key.split(':').next(), Some("prop" | "min" | "max" | "rgb"))
+            || key.is_empty();
         let node = self.doc.node();
         let name = if block {
             node.map(|n| title(&n.behavior))
@@ -167,11 +213,25 @@ impl Studio {
         {
             label = pin.key
         }
-        let property = key.split_once(':').map(|(_, k)| k).unwrap_or("");
+        let property = field
+            .map(|p| p.property.as_str())
+            .unwrap_or_else(|| key.split_once(':').map(|(_, k)| k).unwrap_or(""));
+        if let Some(p) = field {
+            label = if node.is_some_and(|n| n.drivers.contains_key(&p.property))
+                && !key.starts_with("min:")
+                && !key.starts_with("max:")
+            {
+                format!("{} · Fallback", p.name)
+            } else {
+                p.name.clone()
+            }
+        } else if hand && node.is_some() {
+            label = "No parameters".into()
+        }
         let driven = block && node.is_some_and(|n| n.drivers.contains_key(property));
         let info = q.part(6., y, q.w - header - 97., header);
         let extra = q.part(q.w - header - 90., y, 84., header);
-        if driven {
+        if driven && !key.starts_with("rgb:") {
             let v = self.driven_label(node.unwrap(), property);
             c.caption(extra.part(0., 0., extra.w, header * 0.44), "LIVE", 10., DIM);
             c.caption(
@@ -190,9 +250,28 @@ impl Studio {
             let tint = color_input::parse(&color).unwrap_or(WHITE);
             c.outline(extra.inset(2.), 7., tint, EDGE);
             c.hit(extra, "dial:color", "Open color picker");
+        } else if field.is_some() {
+            let index = self
+                .hand_fields()
+                .iter()
+                .position(|p| p.key == key)
+                .unwrap_or(0)
+                + 1;
+            center(
+                c,
+                extra.part(0., 0., extra.w - 18., extra.h),
+                &format!("{index} / {}", self.hand_fields().len()),
+                12.,
+                MINT,
+            );
         } else if !hand && block && !self.desk.open {
             c.btn(extra, "dial:hand", "Handheld", false);
         }
+        let info = if hand && (driven || key.starts_with("rgb:")) {
+            info.part(0., 0., info.w - 18., info.h)
+        } else {
+            info
+        };
         c.caption(info.part(0., 0., info.w, header * 0.44), &name, 11., DIM);
         c.caption(
             info.part(0., header * 0.44, info.w, header * 0.56),
@@ -200,7 +279,24 @@ impl Studio {
             14.,
             WHITE,
         );
-        if !key.is_empty() {
+        if hand && field.is_some() {
+            let drop = if driven || key.starts_with("rgb:") {
+                info.part(0., 0., info.w + 18., info.h)
+            } else {
+                q.part(6., y, q.w - header - 12., header)
+            };
+            c.icon(
+                p(drop.end().x - 17., drop.center().y - 7.),
+                "chevron-down",
+                14.,
+                MINT,
+            );
+            c.hit(
+                drop,
+                "refs:dial-params",
+                format!("Choose parameter · {label}"),
+            );
+        } else if !key.is_empty() {
             c.hit(info, "dial:exact", format!("Edit {label}"))
         }
         c.action(
@@ -238,7 +334,7 @@ impl Studio {
                     true,
                 );
             }
-            let more = self.dial_options().len() > 1;
+            let more = self.hand_fields().len() > 1;
             arrow(
                 c,
                 b.part(0., 0., slot - 4., header),
@@ -318,20 +414,73 @@ impl Studio {
                 DIM,
             );
         }
-        if let Some(v) = self.read(&key).as_f64().filter(|_| !key.is_empty()) {
+        if let Some(f) = field.filter(|f| !f.numeric()) {
+            let on = f.kind == Kind::Toggle && self.read(&key) == true;
+            let (verb, icon) = match f.kind {
+                Kind::Toggle => (if on { "Turn off" } else { "Turn on" }, "power"),
+                Kind::Swatch => ("Pick color", "palette"),
+                Kind::Reference => ("Choose", "chevron-down"),
+                Kind::Case => ("Edit input", "pencil"),
+                _ => ("Edit value", "pencil"),
+            };
+            let tile = wheel.part(-3., wheel.h * 0.08, wheel.w + 6., wheel.h * 0.84);
+            c.outline(
+                tile,
+                12.,
+                if on { 0x183d36 } else { 0x131f2f },
+                if on { MINT } else { 0x38516a },
+            );
+            let text = f.display(self);
+            let value = if text.is_empty() { "Empty" } else { &text };
+            center(
+                c,
+                tile.part(5., tile.h * 0.50, tile.w - 10., tile.h * 0.45),
+                value,
+                14.,
+                if on { MINT } else { WHITE },
+            );
+            if f.kind == Kind::Swatch {
+                let sw = tile.part(10., tile.h * 0.12, tile.w - 20., tile.h * 0.32);
+                c.outline(sw, 6., color_input::parse(value).unwrap_or(WHITE), EDGE);
+            } else if f.kind == Kind::Toggle {
+                let rail = tile.part(tile.w / 2. - 24., tile.h * 0.29 - 11., 48., 22.);
+                c.fill(rail, 11., if on { MINT } else { EDGE });
+                c.dot(
+                    p(rail.x + if on { 37. } else { 11. }, rail.center().y),
+                    8.,
+                    if on { BG } else { WHITE },
+                );
+            } else {
+                c.icon(
+                    tile.at() + p(tile.w / 2. - 9., tile.h * 0.29 - 9.),
+                    icon,
+                    18.,
+                    MINT,
+                );
+            }
+            c.hit(tile, "dial:exact", format!("{verb} · {label} · {value}"));
+            c.action(buttons, "dial:activate", icon, verb, MINT);
+        } else if let Some(v) = self.read(&key).as_f64().filter(|_| !key.is_empty()) {
             let active = self.drag.as_ref().filter(|d| d.encoder.is_some());
             let bounds = active
                 .map(|d| d.bounds)
                 .unwrap_or_else(|| self.range(&key, v));
-            let s = scale(&key, bounds);
+            let s = self.wheel_scale(&key, bounds);
+            let value = active.map_or(v, |d| d.change);
+            let choice = key
+                .strip_prefix("choice:")
+                .map(|k| self.choice_name(k, value as usize));
+            let hue = key.starts_with("rgb:Hue:");
             if s.valid() {
                 paint_encoder(
                     c,
                     wheel,
                     active.map_or(v, |d| d.change),
                     s,
-                    self.dial.fine,
+                    self.dial.fine && choice.is_none(),
                     active.is_some(),
+                    choice.as_deref(),
+                    hue,
                 );
                 let width = buttons.w / 3.;
                 for (x, k, label, icon) in [
@@ -345,10 +494,16 @@ impl Studio {
                 }
                 c.btn(
                     buttons.part(width + 3., 0., buttons.w - 2. * width - 6., header),
-                    "dial:fine",
-                    "Fine",
-                    self.dial.fine,
+                    if choice.is_some() {
+                        "dial:exact"
+                    } else {
+                        "dial:fine"
+                    },
+                    if choice.is_some() { "List" } else { "Fine" },
+                    choice.is_none() && self.dial.fine,
                 );
+            } else if let Some(choice) = choice {
+                c.btn(wheel, "dial:exact", &choice, false);
             }
         } else {
             center(

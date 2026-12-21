@@ -120,7 +120,7 @@ impl Studio {
             if !is_stage {
                 c.outline(q, 9., BASE, if float { 0x46647a } else { EDGE })
             }
-            let b = crate::phone::body(size, q, &k);
+            let b = crate::phone::body(size, q, &k, self.layout.phone.handheld);
             c.clip(b);
             let inactive = scope != self.active;
             let old = (

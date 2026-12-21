@@ -95,13 +95,17 @@ impl Surface {
             if !pane.has(q) {
                 continue;
             }
-            let body = crate::phone::body(s.size, pane, s.layout.kind(id).unwrap_or(""));
+            let body = crate::phone::body(s.size, pane, s.layout.kind(id).unwrap_or(""), s.layout.phone.handheld);
             if !body.has(q) {
                 return Self::None;
             }
             return match s.layout.kind(id).unwrap_or("") {
                 "Stack" => {
-                    let y = 37. + crate::layers::strip_height(body);
+                    let y = if s.layout.phone.handheld && phone::compact(s.size) {
+                        0.
+                    } else {
+                        37. + crate::layers::strip_height(body)
+                    };
                     Self::Stack(crate::tree::pivot(body.part(0., y, body.w, body.h - y)))
                 }
                 "Map" => Self::Map(map_selection::viewport(body).center()),
@@ -239,7 +243,30 @@ impl Contacts {
         }
         *self = Self::default();
     }
+    fn tab_hold(s:&Studio,h:&Hit)->Option<&'static str>{
+        if !phone::compact(s.size) || h.pane!=0 || s.desk.open || s.field.is_some() ||
+            s.popup.is_some() || s.selector.is_some() || s.picker.is_some() || s.palette.is_some() ||
+            h.r.y < s.size.y-phone::nav(s.size)-1. {return None}
+        match h.key.as_str() {
+            "open:Stack"=>Some("dial:hand"),
+            "open:Inspector"=>Some("dial:wheel"),
+            _=>None
+        }
+    }
+    pub fn waiting_for_tab(&self,s:&Studio)->bool {
+        !self.braking && matches!(&self.mode, Mode::Pending(hit) if Self::tab_hold(s,hit).is_some())
+    }
     pub fn animate(&mut self, s: &mut Studio, time: f64) {
+        // Consume the original contact before the layout changes under it.
+        if !self.braking && time-self.began >= 0.5
+            && let Mode::Pending(hit)=&self.mode
+            && let Some(action)=Self::tab_hold(s,hit)
+            && s.canvas.find(self.origin).is_some_and(|h|h.key==hit.key)
+        {
+            self.mode=Mode::Suppressed;
+            self.last_tap=None;
+            s.action(action);
+        }
         let Some((id, v, last)) = self.coast.take() else {
             return;
         };
@@ -423,10 +450,10 @@ impl Contacts {
         }
         // Only a stationary release reaches tap. Moving after a hold still picks up the Block.
         let held = time - self.began >= 0.5;
-        if held && phone::compact(s.size) && hit.pane==0 && !s.desk.open && s.field.is_none() && s.popup.is_none()
-            && hit.r.y>=s.size.y-phone::nav(s.size)-1. {
-            if hit.key=="open:Stack" {hit.key="dial:hand".into()}
-            else if hit.key=="open:Inspector" {hit.key="dial:wheel".into()}
+        // A release between frames still counts if it reached the threshold.
+        if held && let Some(action)=Self::tab_hold(s,&hit){
+            s.action(action);
+            return;
         }
         if held && let Some(key) = hit.key.strip_prefix("add:") {
             hit.key = format!("guide:{key}");

@@ -406,7 +406,7 @@ pub async fn start() {
                 }
                 let was_animating =
                     s.quick.animating(s.time) || s.motions.values().any(|m| m.moving);
-                if !contacts.scrolling()
+                if !contacts.scrolling() && !contacts.waiting_for_tab(&s)
                     && !was_animating
                     && !((crate::phone::compact(size) || s.display.touch && s.touch_input)
                         && (s.field.is_some()

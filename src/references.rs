@@ -186,6 +186,7 @@ struct Membership {
 }
 
 pub struct Selector {
+    handheld: bool,
     membership: Option<Membership>,
     batch: Option<groups::Batch>,
     key: String,
@@ -230,7 +231,28 @@ impl Studio {
         let source = n.and_then(|x| provider(x, k));
         let create =
             source.is_some() || matches!(k, "mapgroups" | "groupnames" | "op:Group" | "Channel");
-        if key == "dial-fixture" {
+        if key == "dial-params" {
+            title = "Choose parameter".into();
+            hint = "No matching parameters".into();
+            if let Some(p) = self.hand_field() {
+                selected.push(p.key.clone())
+            }
+            for p in self.hand_fields() {
+                choices.push(Choice::new(&p.key, &p.name, &p.display(self)));
+            }
+        } else if key == "dial-options" {
+            let p = self.hand_field().ok_or("Select a parameter")?;
+            title = p.name.clone();
+            hint = "No matching options".into();
+            selected.push((self.read(&p.key).as_f64().unwrap_or_default() as usize).to_string());
+            for i in 0..self.choice_options(&p.property).len() {
+                choices.push(Choice::new(
+                    &i.to_string(),
+                    &self.choice_name(&p.property, i),
+                    &p.name,
+                ))
+            }
+        } else if key == "dial-fixture" {
             if self.multi {
                 return Err("Finish multiple selection before switching fixtures".into());
             }
@@ -595,6 +617,7 @@ impl Studio {
             title = format!("Input {} · {k}", i + 1);
         }
         let mut m = Selector {
+            handheld: self.layout.phone.handheld,
             membership,
             batch: None,
             key: key.into(),
@@ -756,6 +779,18 @@ impl Studio {
         }
         let id = m.selected.first().cloned().unwrap_or_default();
         match m.key.as_str() {
+            "dial-params" => self.choose_parameter(&id),
+            "dial-options" => {
+                let field = self.hand_field().ok_or("Select a parameter")?;
+                if field.name != m.title || !field.key.starts_with("choice:") {
+                    return Err("Parameter changed".into());
+                }
+                let key = field.key.clone();
+                self.write(
+                    &key,
+                    json!(id.parse::<usize>().map_err(|_| "Invalid option")?),
+                )
+            }
             "dial-fixture" | "dial-layer" => self.jump_dial(&m.key, &id),
             "fixturemodel" => self.select_fixture_model(&id),
             "groupnames" => self.write("fixture:groups", json!(m.selected)),
@@ -924,7 +959,7 @@ impl Selector {
             8.
         };
         // Keep the Handheld search field still as matches narrow down.
-        let hand = matches!(self.key.as_str(), "dial-fixture" | "dial-layer");
+        let hand = self.handheld;
         let count = if hand {
             self.choices.len()
         } else {
@@ -942,7 +977,7 @@ impl Selector {
             self.anchor.x - w * 0.72
         };
         let y = if hand && phone::compact(size) {
-            size.y - phone::nav(size) - h - 5.
+            size.y - phone::hand_nav(size) - h - 5.
         } else if size.x < 540. {
             12.
         } else {
