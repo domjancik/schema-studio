@@ -460,6 +460,136 @@ mod tests {
     }
 
     #[test]
+    fn paired_picker_and_handheld_stream_before_commit() {
+        use winit::event::TouchPhase::*;
+        let mut desktop = Studio::new();
+        let original = desktop.doc.project.clone();
+        let mut s = pair(&local(&desktop));
+        for key in ["pull", "accept"] {
+            s.node_action(key).unwrap();
+        }
+        s.doc.switch("fixture-1".into(), 0);
+        s.doc.selection = 7;
+        s.frame(p(1360., 840.));
+        s.action("field:prop:Color");
+        s.commit_text("coral");
+        s.frame(s.size);
+        assert!(s.audition.is_none() && !s.node.previewing());
+        s.key("escape", false);
+        for key in ["preview", "arm"] {
+            s.node_action(key).unwrap();
+        }
+        // Change the draft first. Cancel must return to this, not the host's seed.
+        s.edit("Plain color", |doc| {
+            let mut color = scenic::new_node("Create.Color", 1)?;
+            color.properties.insert("Color".into(), json!("#803040"));
+            doc.set_root(Some(color))?;
+            doc.selection = 1;
+            Ok(())
+        })
+        .unwrap();
+        let rgb = |s: &mut Studio, desktop: &mut Studio, expected: [u8; 3]| {
+            wait(|| {
+                s.frame(s.size);
+                desktop.frame(p(1360., 840.));
+                assert!(s.node.previewing(), "{} {}", s.node.notice, s.node.error);
+                desktop.rig.remote_preview
+                    && desktop.rig.channels.get(..3) == Some(&expected[..])
+                    && s.node.pending.is_none()
+            });
+        };
+        rgb(&mut s, &mut desktop, [128, 48, 64]);
+        let draft = s.doc.project.clone();
+        let before = (s.serial, s.undo.len());
+        s.action("field:prop:Color");
+        s.commit_text("coral");
+        rgb(&mut s, &mut desktop, [255, 127, 80]);
+        assert!(!s.node.can_commit(s.serial));
+        let at = s
+            .canvas
+            .hits
+            .iter()
+            .find(|h| h.key == "color:compare")
+            .unwrap()
+            .r
+            .center();
+        s.down(at, false);
+        rgb(&mut s, &mut desktop, [128, 48, 64]);
+        s.up(at);
+        rgb(&mut s, &mut desktop, [255, 127, 80]);
+        s.key("escape", false);
+        rgb(&mut s, &mut desktop, [128, 48, 64]);
+        assert_eq!(s.doc.project, draft);
+        assert_eq!((s.serial, s.undo.len()), before);
+        s.frame(p(390., 844.));
+        s.action("dial:hand");
+        s.frame(s.size);
+        s.action("dial:next");
+        s.frame(s.size);
+        assert_eq!(s.dial_target().as_deref(), Some("rgb:Red:Color"));
+        let at = s
+            .canvas
+            .hits
+            .iter()
+            .find(|h| h.key == "dial:turn")
+            .unwrap()
+            .r
+            .center();
+        let mut t = touch::Contacts::default();
+        for (i, phase) in [(1, Cancelled), (2, Ended)] {
+            let time = i as f64;
+            t.contact(&mut s, i, Started, at, time);
+            let mut red = 128;
+            for dx in [12., 32.] {
+                let q = at + p(dx, 0.);
+                t.contact(&mut s, i, Moved, q, time + dx as f64 / 200.);
+                let value = s.drag.as_ref().unwrap().change.round() as u8;
+                assert_ne!(value, red);
+                red = value;
+                rgb(&mut s, &mut desktop, [red, 48, 64]);
+                assert_eq!(s.doc.project, draft);
+                assert_eq!((s.serial, s.undo.len()), before);
+                assert!(!s.node.can_commit(s.serial));
+            }
+            t.contact(&mut s, i, phase, at + p(32., 0.), time + 0.3);
+            if phase == Cancelled {
+                rgb(&mut s, &mut desktop, [128, 48, 64]);
+                assert_eq!(s.doc.project, draft);
+                assert_eq!((s.serial, s.undo.len()), before);
+            } else {
+                rgb(&mut s, &mut desktop, [red, 48, 64]);
+                assert_eq!(s.read("rgb:Red:Color"), json!(red));
+                assert_eq!(s.undo.len(), before.1 + 1);
+            }
+        }
+        // The last wheel sample can already be on the host. Allow the next
+        // preview tick to confirm the newly authored draft is identical.
+        wait(|| {
+            s.frame(s.size);
+            s.node.can_commit(s.serial)
+        });
+        s.action("dial:close");
+        s.frame(p(1360., 840.));
+        s.action("field:prop:Color");
+        s.commit_text("lime");
+        rgb(&mut s, &mut desktop, [0, 255, 0]);
+        s.key("enter", false);
+        wait(|| {
+            s.frame(s.size);
+            desktop.frame(p(1360., 840.));
+            s.node.can_commit(s.serial)
+        });
+        assert_eq!(s.read("prop:Color"), "#00ff00");
+        assert_eq!(s.undo.len(), before.1 + 2);
+        assert_eq!(desktop.doc.project, original);
+        assert!(desktop.undo.is_empty() && !desktop.output_state().busy());
+        s.node_action("stop").unwrap();
+        wait(|| {
+            s.sync_node();
+            !s.node.previewing()
+        });
+    }
+    #[test]
     fn two_controllers_share_desktop_preview_commit_and_revocation() {
         let mut desktop = Studio::new();
         let url = local(&desktop);

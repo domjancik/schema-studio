@@ -15,6 +15,43 @@ fn wait_for(s: &mut Studio, check: impl Fn(&Studio) -> bool) {
 }
 
 #[test]
+fn late_color_ack_updates_the_baseline_without_accepting_a_canceled_sample() {
+    let mut s = Studio::new();
+    s.doc.switch("fixture-1".into(), 0);
+    s.doc.selection = 7;
+    let draft = s.doc.authored().unwrap();
+    s.node.preview.current = Some(draft.clone());
+    s.node.preview.accepted = Some(s.serial);
+    s.action("field:prop:Color");
+    s.commit_text("coral");
+    s.sync_audition();
+    let mut sample = draft.clone();
+    let command = s
+        .node
+        .preview
+        .color
+        .as_ref()
+        .unwrap()
+        .overlay(&mut sample)
+        .unwrap();
+    assert_ne!(sample, draft);
+    assert!(matches!(command, Command::SetProperty { .. }));
+    assert!(Connection::reproduces(&draft, &sample, &command).unwrap());
+    s.node.preview.inflight = Some((Some(s.serial), sample.clone()));
+    s.key("escape", false);
+    s.node.preview_reply(
+        Request::Update,
+        200,
+        r#"{"active":true,"seq":1,"version":1,"revision":0,"expires_in_ms":15000}"#,
+    );
+    assert!(s.node.preview.color.is_none());
+    assert_eq!(s.node.preview.current, Some(sample));
+    assert_eq!(s.node.preview.accepted, None);
+    assert!(!s.node.can_commit(s.serial));
+    assert_eq!(s.doc.authored().unwrap(), draft);
+}
+
+#[test]
 fn partial_updates_are_refused_and_unknown_preview_versions_stay_off() {
     let project = seed();
     let mut mixed = project.clone();

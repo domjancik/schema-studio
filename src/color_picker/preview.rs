@@ -11,6 +11,50 @@ pub(crate) struct Preview {
 }
 
 impl Preview {
+    // A leased node accepts fixture layer edits. Validate every binding before
+    // changing the outbound copy so a group can never preview only partly.
+    pub(crate) fn overlay(&self, project: &mut Project) -> Result<Command, String> {
+        let targets = self.resolve(project, project, false)?;
+        for t in &targets {
+            let n = project
+                .content
+                .get(&t.fixture)
+                .and_then(|ls| ls.get(t.layer))
+                .and_then(Option::as_ref)
+                .and_then(|s| s.root.find(t.node))
+                .filter(|n| n.behavior == t.behavior)
+                .ok_or("Node preview requires a fixture color source")?;
+            if !crate::input::prop(n, &t.key)
+                .as_str()
+                .is_some_and(|value| is_color(&format!("prop:{}", t.key), value))
+            {
+                return Err("Node preview requires a color property".into());
+            }
+            if n.drivers.contains_key(&t.key) {
+                return Err("Driver controls this color on the node".into());
+            }
+        }
+        let mut commands = Vec::with_capacity(targets.len());
+        for t in targets {
+            let layer = &mut project.content.get_mut(&t.fixture).unwrap()[t.layer];
+            let node = layer.as_mut().unwrap().root.find_mut(t.node).unwrap();
+            let value = json!(self.color);
+            node.properties.insert(t.key.clone(), value.clone());
+            commands.push(Command::SetProperty {
+                fixture: t.fixture,
+                layer: t.layer,
+                node: t.node,
+                key: t.key,
+                value,
+            });
+        }
+        Ok(if commands.len() == 1 {
+            commands.pop().unwrap()
+        } else {
+            Command::Batch { commands }
+        })
+    }
+
     pub(crate) fn resolve(
         &self,
         authored: &Project,
@@ -69,21 +113,40 @@ impl Studio {
             "op:Color" | "op:Tint" | "fixture:marker_color"
         ) || f.key.starts_with("prop:") && self.doc.fixture != DIR && self.active == 0
     }
+    fn audition_color(&mut self, preview: Preview) {
+        self.audition = Some(preview.color.clone());
+        self.send_performance(vec![json!({"action":"audition","draft":preview})]);
+        self.node.audition_color(Some(preview));
+    }
     pub(crate) fn release_audition(&mut self) {
         if self.audition.take().is_some() {
+            self.node.audition_color(None);
             self.send_performance(vec![json!({"action":"audition"})]);
         }
     }
     pub(crate) fn sync_audition(&mut self) {
-        if let Some(d)=self.drag.as_ref().filter(|d|d.moved && d.encoder.is_some())
-            && let Some((key,color,_))=d.key.strip_prefix("slider:").and_then(|k|self.wheel_rgb(k,Some(d.change)))
-            && let Some(pin)=self.binding(&key) && !self.node.devices_remote() {
-            if self.audition.as_ref()!=Some(&color){
-                let preview=Preview{targets:vec![pin],program:false,color:color.clone()};
-                self.audition=Some(color);
-                self.send_performance(vec![json!({"action":"audition","draft":preview})]);
+        if self.node.devices_remote() && !self.node.can_stop() {
+            self.release_audition();
+            return;
+        }
+        if let Some(d) = self
+            .drag
+            .as_ref()
+            .filter(|d| d.moved && d.encoder.is_some())
+            && let Some((key, color, _)) = d
+                .key
+                .strip_prefix("slider:")
+                .and_then(|k| self.wheel_rgb(k, Some(d.change)))
+            && let Some(pin) = self.binding(&key)
+        {
+            if self.audition.as_ref() != Some(&color) {
+                self.audition_color(Preview {
+                    targets: vec![pin],
+                    program: false,
+                    color,
+                });
             }
-            return
+            return;
         }
         let Some((f, d)) = self
             .field
@@ -93,7 +156,7 @@ impl Studio {
             self.release_audition();
             return;
         };
-        if d.comparing || d.marker || self.node.devices_remote() {
+        if d.comparing || d.marker {
             self.release_audition();
             return;
         }
@@ -141,13 +204,11 @@ impl Studio {
         } else {
             return;
         };
-        let preview = Preview {
+        self.audition_color(Preview {
             targets,
             program,
-            color: color.clone(),
-        };
-        self.audition = Some(color);
-        self.send_performance(vec![json!({"action":"audition","draft":preview})]);
+            color,
+        });
     }
 
     pub(crate) fn pinned_fixture(&mut self, key: &str) {

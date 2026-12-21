@@ -531,6 +531,7 @@ impl Studio {
             Err(e) => e.as_str(),
             _ if d.comparing => "Comparing · release to preview",
             _ if d.marker => "Color name, hex, RGB or HSV  ·  Clear for none",
+            _ if let Some(hint) = self.node.color_hint() => hint,
             _ if !self.rig.color_error.is_empty() => &self.rig.color_error,
             _ if self.audition.is_some() && self.output_state().busy() => {
                 "Live output · Apply to keep"

@@ -1522,7 +1522,10 @@ impl Studio {
         self.text_drag = None;
         if let Some(d) = self.drag.take() {
             if d.moved && d.key.starts_with("slider:") {
-                if let Some(key) = d.key.strip_prefix("slider:sample:") {
+                if d.key.starts_with("slider:rgb:") {
+                    // The wheel only sent transient color samples. No draft to republish.
+                    self.release_audition();
+                } else if let Some(key) = d.key.strip_prefix("slider:sample:") {
                     let _ = self.nav.guide.host.write(key, json!(d.value));
                 } else if !(d.key.starts_with("slider:pad:") ||
                     self.live_mode() && (d.key.starts_with("slider:op:") || d.key.starts_with("slider:look:play:"))) {
