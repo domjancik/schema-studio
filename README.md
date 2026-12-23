@@ -8,6 +8,22 @@ Schéma Studio is the primary UI for Schéma on Windows and WebGPU. Studio start
 
 Version tags on main publish the web build and start the desktop workflow. The latter checks the engine lock, builds all three binaries, runs each engine headlessly and publishes the archives and SHA256SUMS together. A manual desktop workflow run builds and tests without publishing.
 
+## Projects and recovery
+
+Open **Projects** and click the project name to rename it. **Save** writes the active project. **Save copy** opens an independent copy under a new ID. Projects with the same name are distinguished by the first eight characters of their ID. Select a project to open it. If the current draft has unsaved edits, select the entry again to confirm.
+
+Desktop Studio creates projects under `saves/projects/<uuid>/` in its working directory. **Open folder** accepts the absolute path of a folder containing `schema.json`. **Save as…** takes a new absolute directory path. Move the entire folder to another machine. The engine owns the bundle, stacks, resources and Show. Studio stores layout, navigation and local history under `studio/editor.json`. A project with no Studio data opens with the default layout. Use one writer at a time. If the project changes on disk, reopen it or save a separate copy.
+
+The browser stores the engine file set in local storage for the current site and browser profile. Browser quotas apply to projects, history and backups. Export a bundle for transfer before clearing site data. A bundle exported from a saved project carries its project ID and reusable stacks. It omits the Studio layout and local undo history. If that ID is already in the library, open the existing project or use **Save copy** to keep both.
+
+Opening Projects converts readable numbered saves into named projects. The old JSON files or browser entries remain available. **Recover previous save** restores the last backed-up version into the editor. Save explicitly to keep it. Desktop backups live under `saves/recovery/<uuid>/`.
+
+### This computer
+
+On desktop, save or open a project and expand **Transport → This computer**. Set a local frame rate, a target for the selected Art-Net destination or the Open DMX device serial. Clear a field to inherit the authored value. The local device picker also supports a serial override. Changes are stored immediately in the engine machine directory under `overrides/<uuid>.json`. They stay out of the project, bundles, undo and node edits. A new copy starts with no overrides.
+
+Review the resolved destinations and FPS before choosing **Start sending**. Changing local settings requires stopped output. Invalid settings prevent arming. Loading or recovering a project always leaves output off.
+
 ## Pair a phone or another Studio
 
 **Share a desktop session.** In desktop Studio open **Widgets → Node → Remote access** or search for **Remote access** in the command palette. Select the private IPv4 address for your trusted network and choose **Enable remote access**. Allow incoming TCP 8787 only on the trusted network if your local firewall prompts. No separate node is required. Sharing starts off and never arms physical output.
@@ -73,6 +89,36 @@ Favorites and the last 128 local insertions and exchanges live in browser storag
 
 Choose **Filters** to combine one verb (Create, Modify, Combine or Action) with a tag, such as Value, Color or Selection. **All verbs** and **All tags** clear each filter separately. These filters also work in the inline picker. Search includes catalog keywords and older names.
 
+## Block families and older projects
+
+Use **… → Insert by Mode** in the library, or change **Mode** in Inspector, Quick Edit or Handheld. Searching for an old key such as `Create.Color.Flash.BPM` selects **Flash · BPM**. Favorites, Recent and project groups point to the family. If several favorites become one Block, the first keeps its place.
+
+| Block | Modes |
+| --- | --- |
+| Edge | Rising, Falling, Both |
+| Position and Rotation | Vector, XYZ |
+| Flash | Timed, BPM, Beat |
+| Pixel pulse | Continuous, Cannon, Manual |
+| Pixel distance | Point, Axis, Plane |
+
+Changing Mode restarts the effect on its next evaluation. Values, drivers and ranges stay with the Block. An **Inactive** link marks a driver that the current mode skips. Tap the link to choose a mode. Switch back to resume using the stored settings.
+
+**Map range** accepts both source and output limits. Old MapTo Blocks keep a source of 0–1. Controller, Distance, Set global color and Expression also accept their old keys on import. Saving writes the current keys. Use **Save copy** before replacing a project you still need in an older version.
+
+Movement Looks work across XYZ and Vector and preserve the destination mode. Use **All layers** to capture driven positions or colors. Review any older PanTilt patches that manually compensated for rotation Y/Z. The engine now writes Pan to X and Tilt to Y.
+
+## Drivers and recipes
+
+In **Inspector**, use the cable for a quick driver or the adjacent arrow for suggestions. Position, rotation and color show a **Whole** button and separate component buttons such as **X** or **B**. In **Handheld**, tap the cable beside the parameter, then **Components & recipes** or **Driver recipes**. Pick a recipe to attach it in one undo step. Tap the driver to edit its Stack. Disconnecting a component restores the corresponding live value from the whole driver, or the authored fallback when there is no whole driver.
+
+The engine evaluates the base property, the whole driver and then individual components. A whole driver reads position, rotation or the first color. Components read numbers. **Map range** adds endpoints for raw axes and expression controls. Resetting the range restores their unscaled input. Color channels and normalized group coordinates use 0–1 by default.
+
+**Group bounds** maps normalized coordinates into the selected fixtures’ bounding box. Leave Group empty for the full layout. Try **Wander with oscillating height** on Position to explore an editable tree with a whole vector and a separate Y driver. Older Group Center, XYZ, Slide and Random Blocks open as Group bounds. Use **Motion** to switch between Coordinates, Slide and Random.
+
+On **Script.Value** or **Script.Pixel**, choose **+ Parameter** in Inspector or **Edit → Params** in Handheld. Enter a name such as `gain`. The numeric control starts at 1 and can take a driver. Use `gain` directly in Code, for example `(0.5 + 0.5 * sin(t)) * gain`. Use **Manage** to remove the parameter and its driver together. Update any references in Code first.
+
+Studio reads suggestions from the pinned engine. On paired checkout it uses the node’s catalog order and offers compatible recipes shared by both engines. A node without these endpoints can still connect. The remote catalog stays in memory until disconnect.
+
 ## Routing inputs
 
 Choose **Combine** and **Selection**. Use **Mode** in the Inspector, Quick Edit or on the Block. The library's **… → Insert by Mode** opens the preset list. Searching for a specific mode such as **Crossfade** inserts the corresponding Block with that mode set.
@@ -107,7 +153,9 @@ Copy-Item target/release/atelier.exe Schema-Studio.exe
 .\Schema-Studio.exe
 ```
 
-The internal crate and existing browser storage keys retain the original identifier for compatibility. Saves in different browser origins are independent. Export a project before switching domains and reopen it at the destination.
+The internal crate and legacy browser keys retain the original identifier for compatibility. Project folders use the `schema-folder:` key prefix. Saves in different browser origins are independent. Export a bundle before switching domains and reopen it at the destination.
+
+With Chrome and `playwright-core` available, run `node --test release/projects.test.cjs` to exercise the mobile Projects panel, duplicate names, migration of a legacy save and reopening across page reloads. The test uses disposable local storage.
 
 ## Opening the Director stack
 
@@ -125,7 +173,7 @@ Older projects and Studio sessions can still be opened. The engine migrates the 
 
 Click a color value in the Inspector, a Block, or Show. Drag the hue strip, then drag right for saturation and up for brightness. Valid colors preview immediately on compatible local sources. **If desktop output is already live, the lights can change before Apply.** An incomplete entry holds the last valid preview. Hold the first swatch to compare with the running source. Release it to resume previewing. The reset arrow restores the original picker value.
 
-**Apply** or Enter sends the edit to its owning control. **Cancel** or Escape returns to the current running source, even if playback advanced. With Perform locked, Program changes remain temporary until released. Pin the picker to keep it open after Apply and switch fixtures from the list. Switching drops uncommitted changes. Program and Spatial preview matching color sources on the first layer. Applying Spatial tint sets up the effect. Marker colors change the editor only. A connected remote node does not receive these local previews.
+**Apply** or Enter sends the edit to its owning control. **Cancel** or Escape returns to the current running source, even if playback advanced. With Perform locked, Program changes remain temporary until released. Pin the picker to keep it open after Apply and switch fixtures from the list. Switching drops uncommitted changes. Program and Spatial preview matching color sources on the first layer. Applying Spatial tint sets up the effect. Marker colors change the editor only. During an explicit node preview, fixture color changes from the picker and Handheld wheel stream to the temporary draft at up to 20 updates per second. Compare or Cancel restores the prior draft. Apply or lifting the wheel keeps the change in your draft. Saving it to the node still requires a separate commit. A connection alone sends no color gestures. Director and driver-controlled colors cannot be auditioned on the node.
 
 Type any of these formats in the same field. The Hex, RGB and HSV buttons convert the current value for editing.
 

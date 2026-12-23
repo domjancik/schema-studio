@@ -4,10 +4,10 @@ use std::cell::Cell;
 #[derive(Default)]
 pub struct Revisions {
     cache: Cell<Option<(u64, u64, u64)>>,
-    pub slots: [String; 3],
+    pub saved: String,
     pub last_bundle: String,
-    pub previous: [bool; 3],
-    pub recovered: Option<(usize, u64)>,
+    pub previous: bool,
+    pub recovered: Option<u64>,
     pub details: bool,
 }
 struct Fingerprint(u64);
@@ -22,22 +22,26 @@ impl std::io::Write for Fingerprint {
         Ok(())
     }
 }
-fn codes(d: &Doc) -> (u64, u64) {
+fn codes(d: &Doc, library: &[Stack]) -> (u64, u64) {
     let mut hash = Fingerprint(14695981039346656037);
-    serde_json::to_writer(&mut hash, &(&d.project, &d.extras)).expect("serializable project");
+    serde_json::to_writer(&mut hash, &(&d.project, &d.extras, library))
+        .expect("serializable project");
     let scene = hash.0;
     serde_json::to_writer(&mut hash, &(&d.show, &d.led)).expect("serializable program");
-    if let Some(groups)=d.palette(){
-        serde_json::to_writer(&mut hash,groups).expect("serializable palette");
+    if let Some(groups) = d.palette() {
+        serde_json::to_writer(&mut hash, groups).expect("serializable palette");
     }
     (scene, hash.0)
 }
 impl Studio {
+    pub(crate) fn library_changed(&self) {
+        self.revisions.cache.set(None);
+    }
     pub fn revisions(&self) -> (String, String) {
         let (scene, show) = match self.revisions.cache.get() {
             Some((serial, a, b)) if serial == self.serial => (a, b),
             _ => {
-                let (a, b) = codes(&self.doc);
+                let (a, b) = codes(&self.doc, &self.library);
                 self.revisions.cache.set(Some((self.serial, a, b)));
                 (a, b)
             }
@@ -51,31 +55,27 @@ impl Studio {
         // Capture one synchronous authored state. Never start export on a failed local save.
         self.save()?;
         self.export("bundle")
-            .map_err(|e| format!("Slot saved · bundle failed · {e}"))?;
+            .map_err(|e| format!("Project saved · bundle failed · {e}"))?;
         self.say(format!(
-            "Slot {} saved · bundle {}",
-            self.slot_name, self.revisions.last_bundle
+            "Project saved · bundle {}",
+            self.revisions.last_bundle
         ));
         Ok(())
     }
     pub fn save_status(&self) -> (String, bool) {
-        let slot = self.slot_name;
-        let code = &self.revisions.slots[slot - 1];
-        if self.revisions.recovered == Some((slot, self.serial)) {
-            (format!("Recovered previous save · Slot {slot}"), false)
-        } else if code.is_empty() {
-            (format!("Slot {slot} is empty"), false)
-        } else if code == "Legacy" {
-            (format!("Slot {slot} · Older save, no comparison"), false)
-        } else if code == &self.revisions().1 {
-            (format!("Matches Slot {slot}"), true)
+        if self.revisions.recovered == Some(self.serial) {
+            ("Recovered previous save".into(), false)
+        } else if self.revisions.saved.is_empty() {
+            ("Unsaved project".into(), false)
+        } else if self.revisions.saved == self.revisions().1 {
+            ("Project saved".into(), true)
         } else {
-            (format!("Changes since Slot {slot}"), false)
+            ("Unsaved project changes".into(), false)
         }
     }
     pub fn revision_rows(&self, c: &mut Canvas, r: Box2) {
         let (scene, show) = self.revisions();
-        let slot = &self.revisions.slots[self.slot_name - 1];
+        let saved = &self.revisions.saved;
         let bundle = &self.revisions.last_bundle;
         let width = r.w;
         let (status, same) = self.save_status();
@@ -131,13 +131,13 @@ impl Studio {
             ("Working scene", scene.as_str(), WHITE),
             ("Scene + Show", show.as_str(), WHITE),
             (
-                "Saved slot",
-                if slot.is_empty() {
+                "Saved project",
+                if saved.is_empty() {
                     "—"
                 } else {
-                    slot.as_str()
+                    saved.as_str()
                 },
-                if slot == &show { MINT } else { GOLD },
+                if saved == &show { MINT } else { GOLD },
             ),
             (
                 if cfg!(target_arch = "wasm32") {
@@ -164,7 +164,7 @@ impl Studio {
                 22.,
             );
             let label = if width < 215. {
-                ["Scene", "Show", "Slot", "Export"][i]
+                ["Scene", "Show", "Saved", "Export"][i]
             } else {
                 label
             };

@@ -63,8 +63,8 @@ impl Studio {
         }
         #[cfg(not(target_arch="wasm32"))]
         self.sharing.poll();
-        self.sync_node();
         self.sync_audition();
+        self.sync_node();
         if let Some(d) = &mut self.drag {
             d.tilt *= (-dt * 12.).exp()
         }

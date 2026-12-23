@@ -48,7 +48,11 @@ fn block_tips(node: Option<&Node>) -> Vec<Tip> {
         tip("blocks", &name, &format!("Input · {}", info("inputs"))),
         tip("activity", "Output", info("output")),
     ];
-    let count = b.defaults.len();
+    let count = b
+        .defaults
+        .keys()
+        .filter(|k| select_block::active(n, k))
+        .count();
     if count > 3 {
         tips.push(tip(
             "sliders-horizontal",
@@ -59,6 +63,7 @@ fn block_tips(node: Option<&Node>) -> Vec<Tip> {
         let defaults = b
             .defaults
             .iter()
+            .filter(|(k, _)| select_block::active(n, k))
             .map(|(k, v)| {
                 let label = b
                     .info
@@ -288,11 +293,11 @@ mod tests {
         assert!(block_tips(None)[0].1.contains("Select"));
         let s = Studio::new();
         let mut node = s.doc.node().unwrap().clone();
-        node.behavior = "Modify.Value.MapTo".into();
+        node.behavior = "Modify.Value.Map".into();
         let tips = block_tips(Some(&node));
-        assert!(tips[0].2.contains("Value in 0–1"));
-        assert_eq!(tips[1].2, "Value");
-        assert!(tips[2].2.contains("Maximum 1"));
+        assert!(tips[0].2.contains("Value in source range"));
+        assert_eq!(tips[1].2, "Value in target range");
+        assert!(tips[2].2.contains("4 parameters"));
         node.behavior = "Create.Value.LFO".into();
         assert!(block_tips(Some(&node))[2].2.contains("Sawtooth"));
     }

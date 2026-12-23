@@ -280,13 +280,17 @@ pub fn bundled(mut project: Project, extra: Option<&str>) -> Result<EngineSessio
     Ok(session)
 }
 impl Doc {
+    #[cfg(test)]
     pub fn bundle(&self) -> Result<Value, String> {
+        Ok(json!(self.engine_bundle()?))
+    }
+    pub fn engine_bundle(&self) -> Result<schema_rs::bundle::Bundle, String> {
         let mut b = match self.extras.as_deref() {
             Some(raw) => serde_json::from_str(raw).map_err(|e| e.to_string())?,
             None => EngineSession::new(seed())?.bundle(),
         };
         b.project = self.authored()?;
-        Ok(json!(b))
+        Ok(b)
     }
     pub fn navigate(&mut self, id: u64) {
         fn route(n: &Node, id: u64, v: &mut Vec<(u64, String)>) -> bool {
@@ -374,7 +378,7 @@ impl Studio {
     }
     pub fn export(&mut self, k: &str) -> Result<(), String> {
         let v = if k == "bundle" {
-            self.doc.bundle()?
+            self.transfer_bundle()?
         } else {
             self.read(k)
         };

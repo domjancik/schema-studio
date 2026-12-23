@@ -150,7 +150,7 @@ fn pulse(mut stack: Stack, opt: &Value, lo: f64, hi: f64) -> Result<Stack, Strin
         vec![],
     )?;
     let phase = node(
-        "Modify.Value.MapTo",
+        "Modify.Value.Map",
         i + 1,
         json!({"Maximum":spread}),
         vec![axis],
@@ -257,7 +257,13 @@ fn channel(n: &Node, k: &str) -> Value {
             .map(|x| prop(x, "Color"))
             .unwrap_or(json!("#ffffff")),
         "X" | "Y" | "Z" => find(n, AIM)
-            .map(|x| prop(x, "Position")[axis(k)].clone())
+            .map(|x| {
+                if select_block::active(x, "Position") {
+                    prop(x, "Position")[axis(k)].clone()
+                } else {
+                    prop(x, k)
+                }
+            })
             .unwrap_or(json!(0.)),
         _ => Value::Null,
     }
@@ -277,7 +283,11 @@ fn correct(n: &mut Node, k: &str, v: Value) -> Result<(), String> {
         _ => (AIM, "Position"),
     };
     let x = find_mut(n, kind).ok_or("Missing source. Open the Stack to edit this graph.")?;
-    if prop_key == "Position" {
+    if prop_key == "Position" && !select_block::active(x, prop_key) {
+        x.properties.insert(k.into(), v);
+        x.drivers.remove(k);
+        x.driver_ranges.remove(k);
+    } else if prop_key == "Position" {
         let mut pos = prop(x, "Position");
         pos[axis(k)] = v;
         x.properties.insert(prop_key.into(), pos);
@@ -662,9 +672,6 @@ impl Studio {
             }
             "open" => {
                 self.activate_view(0);
-                if self.names.iter().all(String::is_empty) {
-                    self.refresh_names();
-                }
                 self.desk.open = true;
                 if self.desk.tab == 0
                     && self.desk.settings["Name"] == "Wash"

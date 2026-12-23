@@ -1,4 +1,69 @@
 use super::*;
+#[test]
+fn family_modes_follow_catalog_in_all_editors_and_preserve_dormant_drivers() {
+    let mut count = 0;
+    for b in scenic::catalog() {
+        let Some(rows) = b.info.get("mode_properties").and_then(Value::as_array) else {
+            continue;
+        };
+        count += 1;
+        let labels = modes(b.key).unwrap();
+        assert_eq!(labels.len(), rows.len());
+        for (i, row) in rows.iter().enumerate() {
+            let mut n = scenic::new_node(b.key, 1).unwrap();
+            n.properties.insert("Mode".into(), json!(i));
+            let keys = parameters(&n)
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect::<Vec<_>>();
+            assert_eq!(keys[0], "Mode");
+            assert_eq!(json!(&keys[1..]), *row, "{} {i}", b.key);
+        }
+    }
+    assert_eq!(count, 6);
+    assert_eq!(
+        preset("Create.Color.Flash", "create.color.flash.bpm"),
+        Some(1)
+    );
+    assert_eq!(preset("Modify.Value.Edge", "falling"), Some(1));
+    let mut s = editor("Create.Color.Flash", 0);
+    let n = s.doc.selected().unwrap();
+    n.properties.insert("Interval".into(), json!(7.5));
+    n.drivers.insert(
+        "Interval".into(),
+        scenic::new_node("Create.Value", 4).unwrap(),
+    );
+    n.driver_ranges.insert("Interval".into(), [0.3, 8.]);
+    s.action("option:1:prop:Mode");
+    let n = s.doc.node().unwrap();
+    assert_eq!(mode(n), 1);
+    assert!(drivers(n).next().is_none());
+    let mut canvas = Canvas::default();
+    let r = rect(0., 0., 500., 1100.);
+    s.inspector_panel(&mut canvas, 0, r, "Inspector", 0.);
+    s.parameter_rows(&mut canvas, r, n, MINT, 30, 0, true);
+    assert!(!canvas.hits.iter().any(|h| h.key.contains("Interval")));
+    assert!(
+        canvas
+            .hits
+            .iter()
+            .any(|h| h.key == "inline:1:slider:prop:BPM")
+    );
+    assert!(
+        s.parameters_for_dial(true)
+            .iter()
+            .all(|p| p.property != "Interval")
+    );
+    let saved: Node = serde_json::from_value(json!(n)).unwrap();
+    assert_eq!(saved.driver_ranges["Interval"], [0.3, 8.]);
+    assert_eq!(saved.properties["Interval"], 7.5);
+    assert_eq!(saved.drivers["Interval"].id, 4);
+    s.history_step(false);
+    assert_eq!(drivers(s.doc.node().unwrap()).next().unwrap(), "Interval");
+    s.history_step(true);
+    assert_eq!(mode(s.doc.node().unwrap()), 1);
+}
+
 fn editor(key: &str, mode: usize) -> Studio {
     let mut s = Studio::new();
     let mut root = scenic::new_node(key, 1).unwrap();

@@ -1,8 +1,12 @@
 //! All parameter surfaces resolve an owner before creating a property tree.
+use super::typed;
 use crate::*;
 
 pub(crate) fn color_driver(node: &Node, key: &str) -> bool {
-    scenic::catalog()
+    matches!(
+        typed::kind(node, key),
+        Some("Colors" | "Color" | "color" | "colors")
+    ) || scenic::catalog()
         .iter()
         .find(|b| b.key == node.behavior)
         .and_then(|b| b.info.get("driver_types")?.get(key)?.as_str())
@@ -12,7 +16,10 @@ pub(crate) fn color_driver(node: &Node, key: &str) -> bool {
 pub(crate) fn eligible(node: &Node, key: &str, value: &Value) -> bool {
     // Match scenic's scalar and static-setting rules. Validation at commit
     // also checks the active effect, the containing stack and its depth.
-    (value.is_number() || value.is_boolean() || value.is_string() && color_driver(node, key))
+    (typed::typed(node, key)
+        || value.is_number()
+        || value.is_boolean()
+        || value.is_string() && color_driver(node, key))
         && key != "Seed"
         && !(matches!(key, "Columns" | "Audio slot") && prop(node, "Effect").is_string())
 }
@@ -25,28 +32,24 @@ impl Doc {
             return Err("Choose an undriven parameter".into());
         }
         let color = color_driver(owner, key);
-        let id = self.fresh();
-        let mut driver = scenic::new_node(
-            if color {
-                "Create.Color"
+        let (behavior, fallback) = if color {
+            ("Create.Color", Some("Color"))
+        } else if typed::grouped(owner, key) {
+            if key == "Rotation"
+                || typed::kind(owner, key).is_some_and(|s| s.eq_ignore_ascii_case("rotation"))
+            {
+                ("Create.Rotation", Some("Rotation"))
             } else {
-                "Create.Value.LFO"
-            },
-            id,
-        )?;
-        if color {
-            // Keep the fallback tint visually unchanged on attachment.
-            driver.properties.insert(
-                "Color".into(),
-                prop(self.node().ok_or("Owner unavailable")?, key),
-            );
+                ("Create.Position", Some("Position"))
+            }
+        } else {
+            ("Create.Value.LFO", None)
+        };
+        let mut driver = scenic::new_node(behavior, 1)?;
+        if let Some(field) = fallback {
+            driver.properties.insert(field.into(), prop(owner, key));
         }
-        self.selected()
-            .ok_or("Owner unavailable")?
-            .drivers
-            .insert(key.into(), driver);
-
-        Ok(id)
+        self.insert_driver(key, driver)
     }
 }
 

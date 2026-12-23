@@ -114,6 +114,9 @@ fn num(t: &str) -> u64 {
     t.parse().unwrap_or(0)
 }
 pub fn prop(n: &Node, k: &str) -> Value {
+    if let Some(i)=crate::drivers::coordinate(n,k) {
+        return prop(n,"Coordinates")[i].clone();
+    }
     n.properties
         .get(k)
         .cloned()
@@ -245,7 +248,7 @@ impl Studio {
             "rgb" => json!(self.wheel_rgb(k,None).map(|(_,_,x)|x)),
             "caseat" => json!(node.map(|n| select_block::read(n,num(x) as usize)).unwrap_or_default()),
             "guidequery" => json!(self.nav.guide.query),
-            "shelf" => json!(""),
+            "shelf" | "paramname" => json!(""),
             "sample" => self.nav.guide.host.read(x),
             "pad" => self.pad_value(x),
             "nodemark" => json!(""),
@@ -256,6 +259,7 @@ impl Studio {
             "op" => self.desk_read(x),
             "mapart" => json!(0.0),
             "mapuniverse" => json!(0),
+            "folder" => json!(""),
             "tx" => self.transport_read(x),
             "day" => self.schedule_read(x),
             "dmx" => self.models_read(x),
@@ -286,7 +290,7 @@ impl Studio {
             "clock" => json!({"action":"simulate","owner":"atelier","seconds":64800,"speed":60}),
             "workspace" => json!(self.layout),
             "collection" => json!(self.library),
-            "bundle" => self.doc.bundle().unwrap_or_default(),
+            "bundle" => self.transfer_bundle().unwrap_or_default(),
             "prop" => node.map(|n| prop(n, x)).unwrap_or_default(),
             "min" | "max" => json!(
                 node.and_then(|n| n.driver_ranges.get(x))
@@ -336,6 +340,7 @@ impl Studio {
                 return self.write(&property,json!(color));
             }
             "caseat" => return self.write_case(x.parse().map_err(|_|"Invalid input")?,v),
+            "paramname" => return self.change_parameter(v.as_str().ok_or("Enter a parameter name")?,true),
             "shelf" => return self.name_group(x,v.as_str().ok_or("Enter a group name")?),
             "fixture" if matches!(x, "address" | "universe") => {
                 let number = serde_json::from_value(v).map_err(|_| "Enter a whole number")?;
@@ -357,6 +362,8 @@ impl Studio {
             "look" => return self.write_look(x, v),
             "mapart" => return self.art_value(x, v),
             "mapuniverse" => return self.write_universe(v),
+            #[cfg(not(target_arch="wasm32"))]
+            "folder" => return self.folder_path(x,v.as_str().unwrap_or("")),
             "tx" => return self.transport_write(x, v),
             "day" => return self.schedule_write(x, v),
             "dmx" => return self.models_write(x, v),
@@ -431,6 +438,7 @@ impl Studio {
         }
         if op == "collection" {
             self.library = serde_json::from_value(v).map_err(|e| e.to_string())?;
+            self.library_changed();
             return Ok(());
         }
         if op == "bind" {
@@ -480,6 +488,7 @@ impl Studio {
         };
         self.edit(&change, |d| {
             match op {
+                "prop" if x.starts_with("param.") => d.write_parameter(x,v)?,
                 "prop" => {
                     d.selected()
                         .ok_or("Select a Block")?
@@ -872,7 +881,7 @@ impl Studio {
             "saveexport" => self.save_export()?,
             "revisiondetails" => self.revisions.details = !self.revisions.details,
             "load" => self.load()?,
-            "slot" if (1..=3).contains(&i) => self.slot_name = i,
+            "projects" => self.project_action(x)?,
             "layoutslot" => self.layout_slot = i,
             "new" => {
                 let mut p = seed();
@@ -921,7 +930,7 @@ impl Studio {
                 if self
                     .doc
                     .node()
-                    .is_some_and(|n| drivers::color_driver(n, prop))
+                    .is_some_and(|n| drivers::grouped(n, prop))
                 {
                     return self.drive_parameter(&format!("prop:{prop}"), None);
                 }
@@ -1214,6 +1223,16 @@ impl Studio {
                 self.select_visible(num(id));
                 self.execute(&format!("drive:{key}"), source)?
             }
+            "driversfor" => self.driver_choices(x)?,
+            "recipe" => self.use_recipe(x)?,
+            "params" => self.script_parameters()?,
+            "paramcancel" => {},
+            "newparam" => self.begin("paramname","Parameter name · use it directly in Code",String::new()),
+            "removeparam" => self.menu(vec![
+                (format!("deleteparam:{x}"),format!("Remove {} and its driver",x.trim_start_matches("param."))),
+                ("paramcancel".into(),"Cancel".into()),
+            ]),
+            "deleteparam" => self.change_parameter(x,false)?,
             "drive" | "adddriver" => self.drive_parameter(&format!("prop:{x}"), None)?,
             "pindrive" => self.drive_parameter(&format!("bind:{x}"), None)?,
             "fielddrive" => {
@@ -1222,16 +1241,16 @@ impl Studio {
             }
             "mapvalue" => self.edit("Map selector input", |d|{
                 let n=d.selected().ok_or("Choose a Block")?;
-                if !select_block::raw(n,"Value") || !n.drivers.contains_key("Value") {return Err("Choose a raw selector input".into())}
-                n.driver_ranges.insert("Value".into(),[0.,1.]);
+                let key=if x.is_empty() {"Value"} else {x};
+                if !select_block::raw(n,key) || !n.drivers.contains_key(key) {return Err("Choose a raw driver input".into())}
+                n.driver_ranges.insert(key.into(),[0.,1.]);
                 Ok(())
             })?,
             "undrive" | "clear" => self.edit("Mapping changed", |d| {
-                let n = d.selected().ok_or("Select a Block")?;
                 if op == "undrive" {
-                    n.drivers.remove(x);
+                    return d.detach_driver(x);
                 }
-                n.driver_ranges.remove(x);
+                d.selected().ok_or("Select a Block")?.driver_ranges.remove(x);
                 Ok(())
             })?,
             "slider" if operator::vertical_gain(k) => {
@@ -1261,6 +1280,9 @@ impl Studio {
                     _ if x.starts_with("sample:") => {
                         x.rsplit(':').next().unwrap_or("Example parameter")
                     }
+                    "tx:local-fps" => "Local FPS · blank to inherit",
+                    "tx:local-target" => "Local target · blank to inherit",
+                    "tx:local-device" => "Local USB serial · blank to inherit",
                     "nodeurl" => "Node address",
                     _ if x.starts_with("nodeparam:") => "Live parameter",
                     _ if x.starts_with("nodegain:") => "Live fixture gain",
@@ -1454,6 +1476,7 @@ impl Studio {
             "savecontent" => {
                 self.library
                     .push(self.doc.stack().ok_or("No layer")?.clone());
+                self.library_changed();
                 self.say("Stack added to Projects")
             }
             "apply" => {
@@ -1522,7 +1545,10 @@ impl Studio {
         self.text_drag = None;
         if let Some(d) = self.drag.take() {
             if d.moved && d.key.starts_with("slider:") {
-                if let Some(key) = d.key.strip_prefix("slider:sample:") {
+                if d.key.starts_with("slider:rgb:") {
+                    // The wheel only sent transient color samples. No draft to republish.
+                    self.release_audition();
+                } else if let Some(key) = d.key.strip_prefix("slider:sample:") {
                     let _ = self.nav.guide.host.write(key, json!(d.value));
                 } else if !(d.key.starts_with("slider:pad:") ||
                     self.live_mode() && (d.key.starts_with("slider:op:") || d.key.starts_with("slider:look:play:"))) {

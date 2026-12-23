@@ -220,7 +220,7 @@ fn inline_and_inspector_use_stable_ids_and_reject_stale_selections() {
 }
 #[test]
 fn groups_select_every_member_and_allow_explicit_creation_only_in_setup() {
-    let mut s = studio(&["Create.Position.Group.Center"]);
+    let mut s = studio(&["Create.Position.Group.Bounds"]);
     for f in s.doc.project.fixtures.iter_mut().take(2) {
         f.groups.push("Left: A".into());
     }

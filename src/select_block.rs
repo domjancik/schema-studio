@@ -1,27 +1,93 @@
-//! Presentation policy for selection Blocks. Evaluation and migrations live in schema-rs.
+//! Presentation policy for mode-based Blocks. Evaluation and migrations live in schema-rs.
 use crate::*;
 
 pub const SELECT: &str = "Combine.Select";
 pub const SWITCH: &str = "Combine.Switch";
 pub const PRIORITY: &str = "Combine.Priority";
+const BOUNDS: &str = schema_rs::recipes::BOUNDS;
+pub fn mode_key(key: &str) -> &'static str {
+    if key == BOUNDS { "Motion" } else { "Mode" }
+}
 pub fn modes(key: &str) -> Option<&'static [Value]> {
-    if !matches!(key, SELECT | SWITCH | PRIORITY) {
-        return None;
+    mode_info(key)?
+        .get("options")?
+        .get(mode_key(key))?
+        .as_array()
+        .map(Vec::as_slice)
+}
+
+// Avoid a full catalog scan per Block per frame. Ordinary enums stay ordinary.
+fn mode_info(key: &str) -> Option<&'static serde_json::Map<String, Value>> {
+    static TABLE: std::sync::OnceLock<BTreeMap<&str, &serde_json::Map<String, Value>>> =
+        std::sync::OnceLock::new();
+    TABLE
+        .get_or_init(|| {
+            scenic::catalog()
+                .iter()
+                .filter(|b| {
+                    matches!(b.key, SELECT | SWITCH | PRIORITY | BOUNDS)
+                        || b.info.contains_key("mode_properties")
+                })
+                .map(|b| (b.key, &b.info))
+                .collect()
+        })
+        .get(key)
+        .copied()
+}
+
+fn fields(n: &Node) -> Option<&'static [Value]> {
+    let rows = mode_info(&n.behavior)?.get("mode_properties")?.as_array()?;
+    rows.get(mode(n) as usize)
+        .or_else(|| rows.first())?
+        .as_array()
+        .map(Vec::as_slice)
+}
+pub fn active(n: &Node, k: &str) -> bool {
+    if n.behavior == schema_rs::recipes::BOUNDS {
+        let motion = prop(n, "Motion").as_f64().unwrap_or(0.) as u64;
+        return match drivers::parent(n, k) {
+            "Coordinates" => motion == 0,
+            "Axis" => motion == 1,
+            "Continuous" | "Seed" => motion == 2,
+            "Speed" | "Speed Audio" => motion != 0,
+            "Reverse" => motion != 2,
+            _ => true,
+        };
     }
-    let spec = scenic::catalog().iter().find(|b| b.key == key)?;
-    Some(
-        spec.info
-            .get("options")?
-            .get("Mode")?
-            .as_array()?
-            .as_slice(),
-    )
+    k == "Mode"
+        || fields(n).is_none_or(|keys| {
+            let base = drivers::parent(n, k);
+            keys.iter().any(|v| v == base)
+        })
+}
+pub fn drivers(n: &Node) -> impl Iterator<Item = &String> {
+    n.drivers.keys().filter(|k| active(n, k))
 }
 pub fn preset(key: &str, query: &str) -> Option<usize> {
     if query.is_empty() {
         return None;
     }
     let labels = modes(key)?;
+    if key == BOUNDS {
+        for suffix in ["Center", "XYZ", "Slide", "Random"] {
+            let old = format!("Create.Position.Group.{suffix}");
+            if old.eq_ignore_ascii_case(query.trim())
+                || format!("group {suffix}").eq_ignore_ascii_case(query.trim())
+            {
+                return schema_rs::model::family_alias(&old).map(|(_, i)| i);
+            }
+        }
+    }
+    if let Some(words) = mode_info(key)?.get("keywords").and_then(Value::as_array) {
+        for old in words.iter().filter_map(Value::as_str) {
+            if old.eq_ignore_ascii_case(query.trim())
+                && let Some((canonical, i)) = schema_rs::model::family_alias(old)
+                && canonical == key
+            {
+                return Some(i);
+            }
+        }
+    }
     let q = query.trim().to_lowercase().replace(['.', '-', ' '], "");
     let q = q.strip_prefix("combine").unwrap_or(&q);
     let q = q.strip_prefix("pick").unwrap_or(q);
@@ -44,7 +110,11 @@ pub fn subtitle<'a>(key: &'a str, query: &str) -> &'a str {
 }
 pub fn result_title(key: &str, query: &str) -> String {
     if let Some(i) = preset(key, query) {
-        return modes(key).unwrap()[i].as_str().unwrap_or_default().into();
+        let label = modes(key).unwrap()[i].as_str().unwrap_or_default();
+        if !matches!(key, SELECT | SWITCH | PRIORITY) {
+            return format!("{} · {label}", title(key));
+        }
+        return label.into();
     }
     title(key)
 }
@@ -54,23 +124,37 @@ pub fn apply(doc: &mut Doc, index: Option<usize>) -> Result<(), String> {
         modes(&n.behavior)
             .and_then(|v| v.get(i))
             .ok_or("Mode unavailable")?;
-        n.properties.insert("Mode".into(), json!(i));
+        n.properties.insert(mode_key(&n.behavior).into(), json!(i));
     }
     Ok(())
 }
 pub fn canonical(key: &str) -> &str {
-    schema_rs::model::selector_alias(key).map_or(key, |(id, _)| id)
+    schema_rs::model::selector_alias(key)
+        .or_else(|| schema_rs::model::family_alias(key))
+        .map_or(key, |(id, _)| id)
 }
 pub fn raw(n: &Node, key: &str) -> bool {
-    n.behavior == SELECT && key == "Value" && !n.driver_ranges.contains_key(key)
+    raw_default(n, key) && !n.driver_ranges.contains_key(key)
+}
+pub fn raw_default(n: &Node, key: &str) -> bool {
+    n.behavior == SELECT && key == "Value"
+        || schema_rs::recipes::parameter(&n.behavior, key)
+        || key.rsplit_once('.').is_some_and(|(base, axis)| {
+            base != "Coordinates"
+                && matches!(axis, "X" | "Y" | "Z")
+                && drivers::parent(n, key) == base
+        })
 }
 fn mode(n: &Node) -> u64 {
     n.properties
         .get("Mode")
-        .and_then(Value::as_u64)
-        .unwrap_or(0)
+        .and_then(Value::as_f64)
+        .unwrap_or(0.) as u64
 }
 fn relevant(n: &Node, k: &str) -> bool {
+    if !active(n, k) {
+        return false;
+    }
     if k == "Mode" || n.drivers.contains_key(k) {
         return true;
     }
@@ -121,9 +205,15 @@ pub fn bounds(n: &Node, name: &str, value: f64) -> Option<[f64; 2]> {
 pub fn parameters(n: &Node) -> Vec<(String, Value)> {
     let mut fields = scenic::defaults(&n.behavior).unwrap_or_default();
     fields.extend(n.properties.clone());
+    if let Some(keys) = self::fields(n) {
+        return std::iter::once("Mode")
+            .chain(keys.iter().filter_map(Value::as_str))
+            .filter_map(|key| fields.remove_entry(key))
+            .collect();
+    }
     let mut fields: Vec<_> = fields.into_iter().filter(|(k, _)| relevant(n, k)).collect();
     fields.sort_by_key(|(k, _)| match k.as_str() {
-        "Mode" => 0,
+        "Mode" | "Motion" => 0,
         "Value" | "Fader" if n.behavior == SELECT => 1,
         "Thresholds" | "Cases" => 3,
         _ => 2,

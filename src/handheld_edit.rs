@@ -211,6 +211,10 @@ impl Studio {
         };
         let key = key.clone();
         match k {
+            "edit-driver-choices" => {
+                self.dial.edit = None;
+                self.driver_choices(&key)?;
+            }
             "edit-driver-cancel" => *confirm = false,
             "edit-driver-remove" if source.is_some() => *confirm = true,
             "edit-driver-detach" if *confirm => {
@@ -309,6 +313,10 @@ impl Studio {
             return Ok(());
         };
         match k {
+            "edit-params" => {
+                self.dial.edit = None;
+                self.script_parameters()?;
+            }
             "edit-close" => self.dial.edit = None,
             "edit-back" => panel.page = Page::Menu,
             "edit-remove" if self.doc.node().is_some() => panel.page = Page::Remove,
@@ -398,24 +406,46 @@ impl Studio {
         );
         let row = |i| cell(q, i, 0, 1);
         let color = drivers::color_driver(n, key);
+        let grouped = drivers::grouped(n, key);
+        let choices = |c: &mut Canvas| {
+            c.action(
+                row(2),
+                "dial:edit-driver-choices",
+                "cable",
+                if grouped {
+                    "Components & recipes"
+                } else {
+                    "Driver recipes"
+                },
+                LILAC,
+            )
+        };
         let Some(driver) = n.drivers.get(key) else {
             c.caption(
                 row(1),
                 if color {
                     "Start with the current color."
+                } else if grouped {
+                    "Start with the current vector."
                 } else {
                     "Start with an oscillator."
                 },
                 14.,
                 WHITE,
             );
-            c.caption(row(2), "Open the driver to edit or replace it.", 12., DIM);
+            if grouped || drivers::suggested(n, key) {
+                choices(c)
+            } else {
+                c.caption(row(2), "Open the driver to edit or replace it.", 12., DIM);
+            }
             c.action(
                 row(3),
                 "dial:edit-driver-add",
                 "plus",
                 if color {
                     "Add color driver"
+                } else if grouped {
+                    "Add vector driver"
                 } else {
                     "Add oscillator"
                 },
@@ -458,9 +488,9 @@ impl Studio {
             &format!("Open  ·  {name}"),
             LILAC,
         );
-        let mapped = n.driver_ranges.contains_key(key) && !color;
-        if color {
-            c.caption(row(2), "Color follows the driver directly.", 13., DIM);
+        let mapped = n.driver_ranges.contains_key(key) && !grouped;
+        if grouped {
+            choices(c);
         } else {
             self.mapping_strip(c, row(2), n, key, false);
             if select_block::raw(n, key) {
@@ -482,7 +512,7 @@ impl Studio {
                 );
             }
         }
-        let count = if color { 2 } else { 3 };
+        let count = if grouped { 2 } else { 3 };
         c.action(
             cell(q, 4, 0, count),
             "dial:edit-driver-remove",
@@ -494,14 +524,14 @@ impl Studio {
             c.btn(
                 cell(q, 4, 1, 3),
                 "dial:edit-driver-reset",
-                if n.behavior == select_block::SELECT && key == "Value" {
+                if select_block::raw_default(n, key) {
                     "Use raw"
                 } else {
                     "Reset range"
                 },
                 false,
             );
-        } else if !color {
+        } else if !grouped {
             c.caption(
                 cell(q, 4, 1, 3).inset(5.),
                 if select_block::raw(n, key) {
@@ -539,7 +569,16 @@ impl Studio {
         if let Some(n) = node {
             block::chip(c, p(q.x + 4., heading.center().y - 12.), &n.behavior, 24.);
             c.caption(
-                heading.part(37., 0., q.w - 40., heading.h),
+                heading.part(
+                    37.,
+                    0.,
+                    q.w - if drivers::script(n) && matches!(panel.page, Page::Menu) {
+                        132.
+                    } else {
+                        40.
+                    },
+                    heading.h,
+                ),
                 &format!("{banner}  ·  {}  #{}", title(&n.behavior), n.id),
                 15.,
                 WHITE,
@@ -556,6 +595,15 @@ impl Studio {
             Page::Driver { .. } => unreachable!(),
             Page::Menu => {
                 if let Some(n) = node {
+                    if drivers::script(n) {
+                        c.action(
+                            heading.part(q.w - 94., 0., 94., heading.h),
+                            "dial:edit-params",
+                            "sliders-horizontal",
+                            "Params",
+                            MINT,
+                        );
+                    }
                     if n.behavior != LOOK_MODIFIER || count == 0 {
                         c.action(
                             cell(q, 1, 0, 2),

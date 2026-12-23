@@ -179,7 +179,16 @@ impl Studio {
         let scan = &self.node.devices;
         let cfg = &self.doc.project.output;
         let remote = self.node.devices_remote();
-        let host = if remote {
+        let local = self.transport.machine.picking;
+        let override_serial = self.machine_text("device");
+        let selected = if local && !override_serial.is_empty() {
+            &override_serial
+        } else {
+            &cfg.device
+        };
+        let host = if local {
+            "USB override"
+        } else if remote {
             "Node USB"
         } else if cfg!(target_arch = "wasm32") {
             "Browser"
@@ -199,10 +208,10 @@ impl Studio {
             c.caption(take(22.), &self.node.address, 11., DIM);
             c.caption(take(21.), "Selection stays local", 11., DIM);
         }
-        if !cfg.device.is_empty() {
-            c.caption(take(21.), &format!("Saved · {}", cfg.device), 12., WHITE);
+        if !selected.is_empty() {
+            c.caption(take(21.), &format!("Saved · {selected}"), 12., WHITE);
         }
-        let (status, tone) = scan.status(&cfg.device);
+        let (status, tone) = scan.status(selected);
         c.caption(take(24.), status, 12., tone);
         let browser = !remote && cfg!(target_arch = "wasm32");
         if browser {
@@ -227,8 +236,8 @@ impl Studio {
                 let unique = valid(&d.serial)
                     && (i == 0 || items[i - 1].serial != d.serial)
                     && items.get(i + 1).is_none_or(|next| next.serial != d.serial);
-                let active = unique
-                    && (d.serial == cfg.device || (items.len() == 1 && cfg.device.is_empty()));
+                let active =
+                    unique && (&d.serial == selected || (items.len() == 1 && selected.is_empty()));
                 let tone = if !unique {
                     GOLD
                 } else if active {

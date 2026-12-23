@@ -34,8 +34,7 @@ fn recipe(key: &str) -> Option<Recipe> {
         | "Create.Value.Random"
         | "Create.Color.Pixel.Rainbow" => Source,
         "Modify.Value.Invert" => Invert,
-        "Modify.Value.MapTo"
-        | "Modify.Value.MapFromTo"
+        "Modify.Value.Map"
         | "Modify.Value.Clamp"
         | "Modify.Value.Steps"
         | "Modify.Value.Wave"
@@ -86,7 +85,7 @@ fn example(key: &str) -> Result<Stack, String> {
         LFO => wave(1)?,
         RGB => color(1)?,
         VALUE => constant(1, 0.5)?,
-        "Modify.Value.MapTo" | "Modify.Value.Clamp" => {
+        "Modify.Value.Map" | "Modify.Value.Clamp" => {
             make(key, 1, json!({"Minimum":0.2,"Maximum":0.8}))?
         }
         _ => scenic::new_node(key, 1)?,

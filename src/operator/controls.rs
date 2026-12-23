@@ -29,7 +29,7 @@ fn parts(field: &str) -> (&str, &str) {
 fn read(n: &Node, field: &str) -> Option<Value> {
     let (kind, key) = parts(field);
     let value = match kind {
-        "min" | "max" if n.drivers.contains_key(key) && !drivers::color_driver(n, key) => {
+        "min" | "max" if n.drivers.contains_key(key) && !drivers::grouped(n, key) => {
             json!(n.driver_ranges.get(key).copied().unwrap_or([0., 1.])[usize::from(kind == "max")])
         }
         "prop" if !n.drivers.contains_key(key) => prop(n, key),

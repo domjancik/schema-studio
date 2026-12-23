@@ -700,7 +700,7 @@ mod tests {
                     index: 0,
                     wrap,
                 },
-                Ports::get("Modify.Value.MapTo"),
+                Ports::get("Modify.Value.Map"),
                 !wrap,
             )
             .unwrap(),
@@ -729,7 +729,7 @@ mod tests {
         add.append("oscillator");
         assert_eq!(add.choices[0], "Create.Value.LFO");
         let mut below = menu(true);
-        assert_eq!(below.choices[0], "Modify.Value.MapTo");
+        assert_eq!(below.choices[0], "Modify.Value.Map");
         below.step(999);
         assert_eq!(below.window.offset, below.window.limit());
         below.append("no such block");

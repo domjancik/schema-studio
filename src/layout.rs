@@ -207,7 +207,7 @@ impl Pin {
             .as_ref()?
             .root
             .find(self.id)
-            .filter(|n| n.behavior == self.behavior)
+            .filter(|n| n.behavior == self.behavior && select_block::active(n, &self.key))
     }
     pub fn write(&self, d: &mut Doc, v: Value) -> Result<(), String> {
         let l = if self.fixture == DIR {
@@ -222,9 +222,10 @@ impl Pin {
             .get_mut(self.layer)
             .and_then(Option::as_mut)
             .and_then(|s| s.root.find_mut(self.id))
-            .filter(|n| n.behavior == self.behavior)
+            .filter(|n| n.behavior == self.behavior && select_block::active(n, &self.key))
             .ok_or("Binding unavailable")?;
-        n.properties.insert(self.key.clone(), v);
+        let (key,value)=drivers::property_write(n,&self.key,v);
+        n.properties.insert(key, value);
         Ok(())
     }
 }

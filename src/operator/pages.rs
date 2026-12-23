@@ -50,7 +50,7 @@ fn wave(n: &Node) -> Option<(&Node, &Node)> {
     let lfo = sum.children.first()?;
     let map = sum.children.get(1)?;
     (lfo.behavior == "Create.Value.LFO"
-        && map.behavior == "Modify.Value.MapTo"
+        && map.behavior == "Modify.Value.Map"
         && map.children.first()?.behavior == "Spatial.Axis")
         .then_some((lfo, map))
 }
@@ -190,7 +190,7 @@ impl Studio {
             } else {
                 (
                     "Spread",
-                    "Modify.Value.MapTo",
+                    "Modify.Value.Map",
                     "prop:Maximum",
                     1,
                     level

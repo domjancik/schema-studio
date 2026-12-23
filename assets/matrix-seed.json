@@ -309,7 +309,7 @@
               "children": [
                 {
                   "id": 3,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.38
@@ -331,7 +331,7 @@
                 },
                 {
                   "id": 5,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.82
@@ -388,7 +388,7 @@
               "children": [
                 {
                   "id": 3,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.38
@@ -410,7 +410,7 @@
                 },
                 {
                   "id": 5,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.82
@@ -467,7 +467,7 @@
               "children": [
                 {
                   "id": 3,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.38
@@ -489,7 +489,7 @@
                 },
                 {
                   "id": 5,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.82
@@ -546,7 +546,7 @@
               "children": [
                 {
                   "id": 3,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.38
@@ -568,7 +568,7 @@
                 },
                 {
                   "id": 5,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.82
@@ -625,7 +625,7 @@
               "children": [
                 {
                   "id": 3,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.38
@@ -647,7 +647,7 @@
                 },
                 {
                   "id": 5,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.82
@@ -704,7 +704,7 @@
               "children": [
                 {
                   "id": 3,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.38
@@ -726,7 +726,7 @@
                 },
                 {
                   "id": 5,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.82
@@ -783,7 +783,7 @@
               "children": [
                 {
                   "id": 3,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.38
@@ -805,7 +805,7 @@
                 },
                 {
                   "id": 5,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.82
@@ -862,7 +862,7 @@
               "children": [
                 {
                   "id": 3,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.38
@@ -884,7 +884,7 @@
                 },
                 {
                   "id": 5,
-                  "behavior": "Modify.Value.MapTo",
+                  "behavior": "Modify.Value.Map",
                   "properties": {
                     "Maximum": 1,
                     "Minimum": 0.82

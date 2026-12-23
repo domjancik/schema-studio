@@ -194,7 +194,7 @@ macro_rules! fields {
             follow_group:BTreeSet<String>,
             pinned_groups:BTreeMap<u32,BTreeSet<String>>,
             window:Option<([u32;2],[i32;2],bool)>,
-            revisions:([String;3],String),
+            revisions:(String,String),
         }
         impl Snapshot {
             fn capture(s:&Studio)->Self {
@@ -206,7 +206,7 @@ macro_rules! fields {
                     follow_group:s.follow.as_ref().map(|v|v.group.clone()).unwrap_or_default(),
                     pinned_groups:s.layout.views.iter().map(|(&id,v)|(id,v.group.clone())).collect(),
                     window:None,
-                    revisions:(s.revisions.slots.clone(),s.revisions.last_bundle.clone()),
+                    revisions:(s.revisions.saved.clone(),s.revisions.last_bundle.clone()),
                 }
             }
             fn apply(mut self,s:&mut Studio)->Result<(),String>{
@@ -235,7 +235,7 @@ macro_rules! fields {
                 for (id,group) in self.pinned_groups {
                     if let Some(v)=s.layout.views.get_mut(&id){v.group=group;}
                 }
-                (s.revisions.slots,s.revisions.last_bundle)=self.revisions;
+                (s.revisions.saved,s.revisions.last_bundle)=self.revisions;
                 Ok(())
             }
         }
@@ -247,7 +247,7 @@ fields! {
     clipboard:Option<Node>,serial:u64,synced:u64,folded:BTreeSet<u64>,zoom:f32,pan:P,other_view:(P,f32),
     inline:bool,inline_drivers:bool,black:bool,paused:bool,debug:bool,reduced:bool,
     scroll:BTreeMap<u32,f32>,layer_pages:BTreeMap<u32,usize>,channel_banks:BTreeMap<u32,usize>,
-    map_selection:crate::map_selection::Selection,map_scale:f32,map_pan:P,camera:Camera,slot_name:usize,layout_slot:usize,names:[String;3],last_stack:u32,
+    map_selection:crate::map_selection::Selection,map_scale:f32,map_pan:P,camera:Camera,projects:Projects,layout_slot:usize,last_stack:u32,
     recent:Vec<String>,trace_mode:bool,fit_scale:f32,
 }
 

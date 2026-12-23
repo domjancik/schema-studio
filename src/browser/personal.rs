@@ -80,8 +80,9 @@ impl Personal {
         self.favorites.retain(|k| seen.insert(k.clone()));
         for event in &mut self.history {
             update(&mut event.key);
-            if let Some((owner, _)) = &mut event.context.driver {
-                update(owner)
+            if let Some((owner, key)) = &mut event.context.driver {
+                update(owner);
+                crate::storage::compat::property(owner, key)
             }
             if let Some(neighbor) = &mut event.context.neighbor {
                 update(neighbor)
@@ -211,6 +212,10 @@ impl Studio {
 fn migrated_favorites_keep_first_position_and_canonical_ids() {
     let mut data = Personal {
         favorites: [
+            "Create.Position.Group.Slide",
+            "Create.Color.Flash.Beat",
+            "Create.Position.Group.Center",
+            "Create.Color.Flash.BPM",
             "Pick.Time",
             "Combine.Crossfade",
             "Pick.Group",
@@ -223,10 +228,42 @@ fn migrated_favorites_keep_first_position_and_canonical_ids() {
         .collect(),
         ..Default::default()
     };
+    data.history.push(Use {
+        key: "Modify.Value.Edge.Falling".into(),
+        link: None,
+        context: Context {
+            driver: Some(("Create.Value.Expression".into(), "Expression".into())),
+            neighbor: Some("Modify.Value.MapTo".into()),
+        },
+    });
+    data.history.push(Use {
+        key: "Create.Position.Group.Random".into(),
+        link: None,
+        context: Context {
+            driver: Some(("Create.Position.Group.XYZ".into(), "Y".into())),
+            neighbor: None,
+        },
+    });
     data.upgrade();
+    assert_eq!(data.history[1].key, schema_rs::recipes::BOUNDS);
+    assert_eq!(
+        data.history[1].context.driver,
+        Some((schema_rs::recipes::BOUNDS.into(), "Coordinates.Y".into()))
+    );
+    assert_eq!(data.history[0].key, "Modify.Value.Edge");
+    assert_eq!(
+        data.history[0].context.driver,
+        Some(("Script.Value".into(), "Code".into()))
+    );
+    assert_eq!(
+        data.history[0].context.neighbor.as_deref(),
+        Some("Modify.Value.Map")
+    );
     assert_eq!(
         data.favorites,
         [
+            schema_rs::recipes::BOUNDS,
+            "Create.Color.Flash",
             "Combine.Switch",
             "Combine.Select",
             "Combine.Priority",

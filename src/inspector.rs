@@ -96,6 +96,20 @@ impl Studio {
                 );
             }
             if !driven && node.is_some_and(|n| crate::drivers::eligible(n, k, &val)) {
+                if node.is_some_and(|n| !drivers::grouped(n, k) && drivers::suggested(n, k)) {
+                    right -= 27.;
+                    let choices = r.part(right + 3., 0., 24., 27.);
+                    c.action(
+                        choices,
+                        format!("driversfor:{k}"),
+                        "chevron-down",
+                        "Driver recipes",
+                        LILAC,
+                    );
+                    if choices.has(c.at) {
+                        c.port_hint = Some(format!("Suggested drivers for {k}"))
+                    }
+                }
                 right -= 31.;
                 c.driver_button(
                     r.part(right + 4., 0., 27., 27.),
@@ -116,7 +130,7 @@ impl Studio {
         let label = r.part(0., 0., right - span - 5., 27.);
         if driven
             && let (Some(n), Some(k)) = (node, property)
-            && drivers::color_driver(n, k)
+            && drivers::grouped(n, k)
         {
             let live = self.driven_label(n, k);
             c.caption(label.part(0., -1., label.w, 14.), name, 11.5, LILAC);
@@ -476,6 +490,23 @@ impl Studio {
                 c.caption(b, &format!("L{number}  ·  No source stack"), 12., GOLD);
             }
         }
+        if drivers::script(n) {
+            let row = next(38.);
+            c.action(
+                row.part(0., 0., half, 30.),
+                "newparam",
+                "plus",
+                "Parameter",
+                MINT,
+            );
+            c.action(
+                row.part(half + 6., 0., half, 30.),
+                "params",
+                "sliders-horizontal",
+                "Manage",
+                WHITE,
+            );
+        }
         let props = select_block::parameters(n);
         let meta = scenic::catalog().iter().find(|b| b.key == n.behavior);
         if select_block::array_key(n).is_some() && n.children.is_empty() {
@@ -517,7 +548,7 @@ impl Studio {
                 continue;
             }
             let key = format!("prop:{k}");
-            if n.drivers.contains_key(&k) && !drivers::color_driver(n, &k) {
+            if n.drivers.contains_key(&k) && !drivers::grouped(n, &k) {
                 self.mapping_header(c, next(30.), n, &k, false);
                 self.mapping_strip(c, next(41.).part(0., 0., w, 33.), n, &k, false);
             }
@@ -574,10 +605,51 @@ impl Studio {
                     )
                 }
             }
+            let children: Vec<_> = drivers::components(n, &k).collect();
+            if !children.is_empty() {
+                let row = next(38.);
+                let gap = 4.;
+                let lead = (w * 0.34).clamp(48., 104.);
+                let cell = (w - lead) / children.len() as f32;
+                c.action(
+                    row.part(0., 0., lead, 30.),
+                    format!("driversfor:{k}"),
+                    "cable",
+                    "Whole",
+                    if n.drivers.contains_key(&k) {
+                        LILAC
+                    } else {
+                        MINT
+                    },
+                );
+                for (i, child) in children.iter().enumerate() {
+                    let r = row.part(lead + i as f32 * cell + gap, 0., cell - gap, 30.);
+                    c.action(
+                        r,
+                        format!("driversfor:{child}"),
+                        "",
+                        child.rsplit('.').next().unwrap_or(child),
+                        if n.drivers.contains_key(*child) {
+                            LILAC
+                        } else {
+                            WHITE
+                        },
+                    );
+                    if r.has(c.at) {
+                        c.port_hint = Some(format!("Driver · {child}"));
+                    }
+                }
+                for child in children {
+                    if n.drivers.contains_key(child) {
+                        self.mapping_header(c, next(30.), n, child, false);
+                        self.mapping_strip(c, next(42.).part(0., 0., w, 33.), n, child, false);
+                    }
+                }
+            }
             if let Some(driver) = n.drivers.get(&k) {
                 let b = next(36.);
-                let color = drivers::color_driver(n, &k);
-                let reset = !color && !select_block::raw(n, &k);
+                let grouped = drivers::grouped(n, &k);
+                let reset = !grouped && !select_block::raw(n, &k);
                 c.action(
                     b.part(0., 0., w - if reset { 68. } else { 34. }, 28.),
                     format!("drive:{k}"),
@@ -601,8 +673,13 @@ impl Studio {
                     "Disconnect driver",
                     ROSE,
                 );
-                if color {
-                    c.caption(next(25.), "First color · Tint is the fallback", 12., DIM);
+                if grouped {
+                    c.caption(
+                        next(25.),
+                        "Whole value first · components override",
+                        12.,
+                        DIM,
+                    );
                     continue;
                 }
                 c.line(

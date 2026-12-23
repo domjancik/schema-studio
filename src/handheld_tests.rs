@@ -704,10 +704,19 @@ fn hand_color_driver_is_shared_by_channels_and_has_no_numeric_range() {
     let mut s = open();
     s.frame(p(320., 568.));
     press(&mut s, "dial:child");
-    assert!(
-        s.hand_driver().is_none(),
-        "Solid color is a static color setting"
+    s.choose_parameter("rgb:Blue:Color").unwrap();
+    assert_eq!(s.hand_driver(), Some("Color"));
+    press(&mut s, "dial:edit-driver");
+    press(&mut s, "dial:edit-driver-choices");
+    press(&mut s, "menu:driversfor:Color.B");
+    press(&mut s, "menu:recipe:7:Color.B:value.oscillate");
+    assert_eq!(
+        s.doc.node().unwrap().drivers["Color.B"].behavior,
+        "Create.Value.LFO"
     );
+    s.choose_parameter("min:Color.B").unwrap();
+    press(&mut s, "dial:plus");
+    assert!(s.doc.node().unwrap().driver_ranges["Color.B"][0] > 0.);
     let mut s = with_block(LOOK_MODIFIER);
     s.frame(p(320., 568.));
     s.choose_parameter("rgb:Blue:Tint").unwrap();

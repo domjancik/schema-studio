@@ -219,7 +219,7 @@ impl Studio {
         let editing = self.field.is_some() && self.focus.starts_with(&format!("inline:{id}:"));
         // Only offer a palette when it has one unambiguous destination.
         let mut colors = n.properties.iter().filter(|(key, v)| {
-            !n.drivers.contains_key(*key)
+            select_block::active(n, key) && !n.drivers.contains_key(*key)
                 && v.as_str()
                     .is_some_and(|s| s.starts_with('#') && scenic::color(s).is_ok())
         });

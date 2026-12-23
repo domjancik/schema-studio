@@ -1,9 +1,26 @@
 //! Driver trees are measured alongside inputs, never spliced into the child list.
 use crate::*;
 mod attach;
+mod typed;
+pub(crate) use typed::{components, grouped, parent, script, suggested};
+// Legacy Group.XYZ pins refer to a scalar fallback in the new vector.
+pub(crate) fn coordinate(n: &Node, k: &str) -> Option<usize> {
+    if n.behavior != "Create.Position.Group.Bounds" || !k.starts_with("Coordinates.") {
+        return None;
+    }
+    components(n, "Coordinates").position(|child| child == k)
+}
+pub(crate) fn property_write(n: &Node, k: &str, value: Value) -> (String, Value) {
+    if let Some(i) = coordinate(n, k) {
+        let mut vector = prop(n, "Coordinates");
+        vector[i] = value;
+        return ("Coordinates".into(), vector);
+    }
+    (k.into(), value)
+}
 mod range;
-pub(crate) use range::{capture, driven_text};
 pub(crate) use attach::{color_driver, eligible};
+pub(crate) use range::{capture, driven_text};
 
 pub const GUTTER: f32 = 0.105;
 pub const LINK: f32 = 0.64;
@@ -216,8 +233,13 @@ impl Studio {
         let (range, editing) = self.displayed_range(c.scope, owner, property);
         let values = range.map(crate::block::compact_number);
         let color = color_driver(owner, property);
-        let range_label = if color {
+        let dormant = !select_block::active(owner, property);
+        let range_label = if dormant {
+            "Inactive".to_owned()
+        } else if color {
             "First color".to_owned()
+        } else if grouped(owner, property) {
+            "Vector".to_owned()
         } else if select_block::raw(owner, property) {
             "Raw".to_owned()
         } else {
@@ -230,6 +252,8 @@ impl Studio {
         let full = format!("{property}  ·  {range_label}");
         let text = if width(&full) + 13. <= available {
             full
+        } else if dormant {
+            range_label.clone()
         } else if let Some(i) = editing {
             if width(&range_label) + 13. <= available {
                 range_label.clone()
@@ -246,6 +270,8 @@ impl Studio {
         let b = rect(at.x - w * 0.5, at.y + (gap - h) * 0.5, w, h);
         let tone = if editing.is_some() || b.has(c.at) {
             MINT
+        } else if dormant {
+            DIM
         } else {
             LILAC
         };
@@ -286,6 +312,18 @@ impl Studio {
                     tone
                 },
             );
+            if dormant {
+                let hint = format!(
+                    "{property} inactive · Change Mode on {}",
+                    title(&owner.behavior)
+                );
+                let mode = select_block::mode_key(&owner.behavior);
+                c.hit(b, format!("inline:{}:enum:{mode}", owner.id), hint.clone());
+                if b.has(c.at) {
+                    c.port_hint = Some(hint);
+                }
+                return Some(b);
+            }
             c.hit(
                 b,
                 format!("mapping:{}:{property}", owner.id),
@@ -300,8 +338,8 @@ impl Studio {
                     "{} → {}  /  {property}    ·    {range_label}    ·    {}",
                     title(&driver.behavior),
                     title(&owner.behavior),
-                    if color {
-                        "Open color driver"
+                    if grouped(owner, property) {
+                        "Open driver"
                     } else {
                         "Click to edit range"
                     }

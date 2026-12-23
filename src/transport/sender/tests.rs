@@ -18,6 +18,34 @@ impl Sink for Recorder {
         Ok(())
     }
 }
+#[test]
+fn override_sender_uses_local_device_but_guards_authored_config() {
+    let mut s = Studio::new();
+    s.transport_write("serial", json!("AUTHORED")).unwrap();
+    s.save().unwrap();
+    s.transport_write("local-device", json!("LOCAL")).unwrap();
+    let plan = s.sender_plan(&s.doc.project, s.serial).unwrap();
+    let (tx, rx) = mpsc::channel();
+    let mut port = Port::default();
+    port.launch(plan, move |cfg| {
+        assert_eq!(cfg.device, "LOCAL");
+        Ok(Recorder(tx))
+    })
+    .unwrap();
+    let mut p = s.doc.project.clone();
+    let mut session = EngineSession::new(p.clone()).unwrap();
+    let frame = session.advance(0.02).unwrap().snapshot;
+    wait_until(|| {
+        port.bus.publish(s.serial, &p, &frame, "");
+        port.bus.state().frames > 0
+    });
+    assert!(rx.try_recv().unwrap().iter().any(|&v| v > 0));
+    p.output.device = "NEW".into();
+    port.bus.publish(s.serial + 1, &p, &frame, "");
+    wait_until(|| !port.bus.state().busy());
+    assert_eq!(port.bus.state().note, "Output changed");
+}
+
 fn usb() -> Project {
     let mut project = seed();
     project.output.transport = OutputTransport::OpenDmx;

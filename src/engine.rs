@@ -388,12 +388,18 @@ impl Mixer {
             }
         }
         if !self.read.remote_edit && let Some((b, v)) = job.scrub {
+            let (key,value) = if b.behavior=="Create.Position.Group.Bounds" && b.key.starts_with("Coordinates.") {
+                let n=self.live.content.get(&b.fixture).or_else(||(b.fixture==DIR).then_some(&self.live.director))
+                    .and_then(|layers|layers.get(b.layer)).and_then(Option::as_ref)
+                    .and_then(|s|s.root.find(b.id)).ok_or("Coordinate source unavailable")?;
+                drivers::property_write(n,&b.key,json!(v))
+            } else { (b.key,json!(v)) };
             self.command(Command::SetProperty {
                 fixture: b.fixture.clone(),
                 layer: b.layer,
                 node: b.id,
-                key: b.key.clone(),
-                value: json!(v),
+                key: key.clone(),
+                value: value.clone(),
             })?;
             let slots = if b.fixture == DIR {
                 Some(&mut self.live.director)
@@ -405,7 +411,7 @@ impl Mixer {
                 .and_then(Option::as_mut)
                 .and_then(|s| s.root.find_mut(b.id))
             {
-                n.properties.insert(b.key, json!(v));
+                n.properties.insert(key, value);
             }
         }
         for mut control in job.performance {

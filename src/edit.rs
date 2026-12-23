@@ -340,7 +340,7 @@ pub struct Studio {
     pub grabbed: P,
     pub stack_area: Box2,
     pub revisions: Revisions,
-    pub slot_name: usize,
+    pub projects: Projects,
     pub layout_slot: usize,
     pub last_click: (f32, String),
     pub quick: crate::quick::QuickEdit,
@@ -352,7 +352,6 @@ pub struct Studio {
     pub velocity: P,
     pub flash_pos: P,
     pub text_drag: Option<P>,
-    pub names: [String; 3],
     #[cfg(target_arch = "wasm32")]
     pub inspect: Option<String>,
     pub motions: BTreeMap<u32, crate::motion::Motion>,
@@ -462,7 +461,7 @@ impl Studio {
             grabbed: P::ZERO,
             stack_area: Box2::default(),
             revisions: Default::default(),
-            slot_name: 1,
+            projects: Default::default(),
             layout_slot: 1,
             last_click: (-1., String::new()),
             quick: Default::default(),
@@ -471,7 +470,6 @@ impl Studio {
             velocity: P::ZERO,
             flash_pos: P::ZERO,
             text_drag: None,
-            names: Default::default(),
             #[cfg(target_arch = "wasm32")]
             inspect: setting("inspect"),
             motions: Default::default(),
@@ -609,17 +607,23 @@ impl Studio {
             });
             return Ok(());
         }
+        let replace_identity=crate::transport::replaces_project(what) && what != "Checkpoint restored";
         if self.doc.project == next.project
             && self.doc.extras == next.extras
             && self.doc.led == next.led
             && self.doc.show == next.show
             && self.doc.source == next.source
         {
+            // A new document can be byte-identical to the one being closed.
+            if replace_identity { self.switch_project(&next); }
             self.doc = next;
             self.publish_edit(true, intent);
             return Ok(());
         }
         self.record_edit(&next, what)?;
+        if replace_identity {
+            self.switch_project(&next);
+        }
         self.track_blocks(&next, what, false);
         self.queue_patch(patch);
         self.pixel.sync_drafts(&self.doc, &next);
@@ -669,6 +673,9 @@ impl Studio {
                 #[cfg(not(target_arch="wasm32"))]
                 self.sharing.close(&self.link);
                 self.stop_output("Project changed");
+                if t != "Checkpoint restored" {
+                    self.switch_project(&d);
+                }
             }
             self.check_capture_layout(&d.project);
             if matches!(

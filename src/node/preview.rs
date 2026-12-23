@@ -1,6 +1,7 @@
 //! One node-owned draft. Only diff from an acknowledged state, never replay
 //! a timed-out command, and never fall back to /command for an active draft.
 use super::*;
+use crate::color_picker::preview::Preview as ColorPreview;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[path = "preview_tests.rs"]
 mod tests;
@@ -18,7 +19,9 @@ pub(super) struct Preview {
     renewed: f64,
     current: Option<Project>,
     accepted: Option<u64>,
-    inflight: Option<(u64, Project)>,
+    inflight: Option<(Option<u64>, Project)>,
+    color: Option<ColorPreview>,
+    color_error: Option<String>,
     scrub: Option<(u64, Project)>,
     reason: String,
 }
@@ -75,6 +78,33 @@ impl Connection {
         self.proposal = None;
         self.confirm_pull = None;
     }
+    pub(crate) fn audition_color(&mut self, color: Option<ColorPreview>) {
+        let p = &mut self.preview;
+        if p.current.is_none() || p.stopping {
+            return;
+        }
+        p.color = color;
+        p.color_error = None;
+        // Gestures share the draft's serial. A late reply still advances the
+        // remote baseline, but can't acknowledge a newer sample or Cancel.
+        p.accepted = None;
+        if let Some((accepted, _)) = &mut p.inflight {
+            *accepted = None;
+        }
+    }
+    pub(crate) fn color_hint(&self) -> Option<&str> {
+        let p = &self.preview;
+        p.color.as_ref()?;
+        Some(if let Some(e) = &p.color_error {
+            e
+        } else if p.stopping {
+            "Stopping node preview…"
+        } else if p.accepted.is_none() {
+            "Previewing on node…"
+        } else {
+            "Node preview · Apply to keep in draft"
+        })
+    }
     pub(crate) fn scrub(&mut self, serial: u64, project: &Project) {
         if self.previewing() && !self.preview.stopping {
             self.preview.scrub = Some((serial, project.clone()));
@@ -123,12 +153,15 @@ impl Connection {
             1 => edits.pop().unwrap(),
             _ => Command::Batch { commands: edits },
         };
-        let mut check = EngineSession::new(old.clone())?;
-        check.command(command.clone(), Some(0))?;
-        if check.publication().project != *next {
+        if !Self::reproduces(old, next, &command)? {
             return Err(limit.into());
         }
         Ok(Some(command))
+    }
+    fn reproduces(old: &Project, next: &Project, command: &Command) -> Result<bool, String> {
+        let mut check = EngineSession::new(old.clone())?;
+        check.command(command.clone(), Some(0))?;
+        Ok(check.publication().project == *next)
     }
     pub(super) fn begin_preview(
         &mut self,
@@ -170,6 +203,8 @@ impl Connection {
         !self.previewing()
             || (!self.preview.stopping
                 && self.pending.is_none()
+                && self.preview.color.is_none()
+                && self.preview.scrub.is_none()
                 && self.preview.accepted == Some(serial)
                 && self.preview.seq > 0
                 && now() - self.preview.renewed < 12.)
@@ -262,8 +297,25 @@ impl Connection {
                 candidate = q.clone();
                 candidate.authoring = meta
             }
-            let next = &candidate;
-            match Self::preview_delta(p.current.as_ref().unwrap(), next, doc.extras.is_some()) {
+            let current = p.current.as_ref().unwrap();
+            let sample = p.color.as_ref().and_then(|color| {
+                let result = color.overlay(&mut candidate);
+                p.color_error = result.as_ref().err().cloned();
+                result.ok()
+            });
+            // Send only the property during a drag. If another edit is also
+            // pending, use the same verified full delta as any other edit.
+            let delta = match sample {
+                Some(command)
+                    if doc.extras.is_none()
+                        && current != &candidate
+                        && Self::reproduces(current, &candidate, &command).unwrap_or(false) =>
+                {
+                    Ok(Some(command))
+                }
+                _ => Self::preview_delta(current, &candidate, doc.extras.is_some()),
+            };
+            match delta {
                 Ok(None) => p.accepted = Some(serial),
                 Ok(Some(command)) => {
                     let body=json!({"action":"update","lease":p.lease,"expected_revision":p.base,"seq":p.seq+1,"command":command}).to_string();
@@ -272,7 +324,7 @@ impl Connection {
                         self.end_preview(false);
                         return;
                     }
-                    p.inflight = Some((serial, next.clone()));
+                    p.inflight = Some((Some(serial), candidate));
                     p.sent = now();
                     self.start(Request::Update, body);
                     return;
@@ -370,7 +422,7 @@ impl Connection {
         }
         if let Some((serial, project)) = p.inflight.take() {
             p.current = Some(project);
-            p.accepted = Some(serial);
+            p.accepted = serial;
         }
         p.seq = seq;
         p.renewed = p.sent;
