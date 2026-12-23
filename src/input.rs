@@ -256,6 +256,7 @@ impl Studio {
             "op" => self.desk_read(x),
             "mapart" => json!(0.0),
             "mapuniverse" => json!(0),
+            "folder" => json!(""),
             "tx" => self.transport_read(x),
             "day" => self.schedule_read(x),
             "dmx" => self.models_read(x),
@@ -357,6 +358,8 @@ impl Studio {
             "look" => return self.write_look(x, v),
             "mapart" => return self.art_value(x, v),
             "mapuniverse" => return self.write_universe(v),
+            #[cfg(not(target_arch="wasm32"))]
+            "folder" => return self.folder_path(x,v.as_str().unwrap_or("")),
             "tx" => return self.transport_write(x, v),
             "day" => return self.schedule_write(x, v),
             "dmx" => return self.models_write(x, v),
@@ -872,7 +875,7 @@ impl Studio {
             "saveexport" => self.save_export()?,
             "revisiondetails" => self.revisions.details = !self.revisions.details,
             "load" => self.load()?,
-            "slot" if (1..=3).contains(&i) => self.slot_name = i,
+            "projects" => self.project_action(x)?,
             "layoutslot" => self.layout_slot = i,
             "new" => {
                 let mut p = seed();
@@ -1261,6 +1264,9 @@ impl Studio {
                     _ if x.starts_with("sample:") => {
                         x.rsplit(':').next().unwrap_or("Example parameter")
                     }
+                    "tx:local-fps" => "Local FPS · blank to inherit",
+                    "tx:local-target" => "Local target · blank to inherit",
+                    "tx:local-device" => "Local USB serial · blank to inherit",
                     "nodeurl" => "Node address",
                     _ if x.starts_with("nodeparam:") => "Live parameter",
                     _ if x.starts_with("nodegain:") => "Live fixture gain",

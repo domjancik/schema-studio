@@ -9,7 +9,7 @@ use schema_rs::model::Fixture;
 pub(super) struct Session {
     pub open: bool,
     page: usize,
-    approved: Option<Plan>,
+    pub(super) approved: Option<Plan>,
     pub auto: bool,
     change: Option<Box<Change>>,
     applying: bool,
@@ -181,7 +181,8 @@ impl Studio {
                     if k == "quick"
                         && self.live_armed()
                         && self.transport.live.approved.as_ref().is_some_and(|p| {
-                            p.config == plan.config
+                            p.authored == plan.authored
+                                && p.config == plan.config
                                 && p.routes == plan.routes
                                 && p.slots == plan.slots
                         })
@@ -266,13 +267,21 @@ impl Studio {
             self.transport.live.approved = None;
             return Ok(None);
         }
-        let next_plan = Plan::new(b, self.serial + 1).ok();
-        let old = Plan::new(a, self.serial)?;
+        let next_plan = self.sender_plan(b, self.serial + 1).ok();
+        let old = self.sender_plan(a, self.serial)?;
         let validation = schema_rs::output_patch::plan_repatch(
             &self.doc.playback_project(),
             &next.playback_project(),
         );
-        let stop = a.output != b.output || next_plan.is_none() || validation.is_err();
+        let stop = a.output != b.output
+            || next_plan.is_none()
+            || validation.is_err()
+            || self
+                .transport
+                .live
+                .approved
+                .as_ref()
+                .is_some_and(|p| p.config != old.config);
         let vacated = validation
             .as_ref()
             .map_or(0, |plan| plan.vacated.iter().map(|s| s.length).sum());
@@ -321,7 +330,6 @@ impl Studio {
     pub(crate) fn paint_output_review(&self, c: &mut Canvas) {
         let live = &self.transport.live;
         let state = self.output_state();
-        let cfg = &self.doc.project.output;
         let mut lines = Vec::new();
         let mut apply = None;
         let mut policy = false;
@@ -347,7 +355,6 @@ impl Studio {
                 "Patch · output stopped"
             }
         } else if state.busy() {
-            lines.push(destination(&self.doc.project));
             lines.push(format!(
                 "{} frames sent · {:.1} fps",
                 state.frames, state.rate
@@ -358,7 +365,10 @@ impl Studio {
             "Live output"
         } else if let Some(review) = &self.transport.review {
             lines.extend(review.plan.summary());
-            lines.push(format!("{} fps · controls physical fixtures", cfg.fps));
+            lines.push(format!(
+                "{} fps · controls physical fixtures",
+                review.plan.config.fps
+            ));
             if self.black {
                 lines.push("Blackout is active".into());
             }

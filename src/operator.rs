@@ -662,9 +662,6 @@ impl Studio {
             }
             "open" => {
                 self.activate_view(0);
-                if self.names.iter().all(String::is_empty) {
-                    self.refresh_names();
-                }
                 self.desk.open = true;
                 if self.desk.tab == 0
                     && self.desk.settings["Name"] == "Wash"

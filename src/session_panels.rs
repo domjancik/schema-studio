@@ -203,43 +203,24 @@ impl Studio {
             14.,
             if q.has(c.at) { MINT } else { DIM },
         );
-        c.section(
-            next!(30.),
-            "save",
-            "Save slots",
-            &if w < 180. {
-                format!("#{}", self.slot_name)
-            } else {
-                format!("Slot {} selected", self.slot_name)
-            },
-        );
-        for (i, t) in self.names.iter().enumerate() {
-            let j = i + 1;
-            let on = j == self.slot_name;
-            let q = next!(32.);
-            let empty = t.is_empty() || t == "Empty";
-            let label = if empty { "Empty" } else { t };
-            c.row(q, format!("slot:{j}"), on, &format!("Slot {j}  ·  {label}"));
-            c.bold(
-                q.at() + p(10., 9.),
-                format!("{j:02}"),
-                12.,
-                if on { MINT } else { MUTED },
-            );
-            name(
-                c,
-                q.part(39., 0., w - 66., q.h),
-                label,
-                if empty { DIM } else { WHITE },
-            );
-            if on {
-                c.icon(q.at() + p(w - 23., 8.), "check", 16., MINT);
-            }
-        }
-        y += 6.;
+
         let [a, b] = halves(next!(36.));
         c.action(a, "save", "save", "Save", MINT);
-        c.action(b, "load", "folder-open", "Load", WHITE);
+        c.action(b, "projects:copy", "copy", "Save copy", WHITE);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let [a, b] = halves(next!(36.));
+            c.action(a, "projects:open", "folder-open", "Open folder", WHITE);
+            c.action(b, "projects:as", "save", "Save as…", WHITE);
+            if !self.projects.id.is_empty() {
+                let path = self.projects.path.display().to_string();
+                let row = next!(23.);
+                c.caption(row, &path, 11., DIM);
+                if row.has(c.at) {
+                    c.port_hint = Some(path);
+                }
+            }
+        }
         c.action(
             next!(39.).part(0., 0., w, 33.),
             "saveexport",
@@ -248,7 +229,7 @@ impl Studio {
             MINT,
         );
         self.revision_rows(c, next!(92.));
-        if self.revisions.previous[self.slot_name - 1] {
+        if self.revisions.previous {
             c.action(
                 next!(39.).part(0., 0., w, 33.),
                 "op:recover",
@@ -257,18 +238,14 @@ impl Studio {
                 GOLD,
             );
         }
-        c.caption(
-            next!(22.),
-            "Bundle carries the engine scene only",
-            12.,
-            BLUE,
-        );
+        c.caption(next!(22.), "Bundle includes Show and resources", 12., BLUE);
         c.caption(
             next!(24.),
-            "Slot also keeps cues, backups and layout",
+            "Project also keeps layout and history",
             12.,
             DIM,
         );
+        self.project_rows(c, |h| next!(h));
         let q = next!(36.);
         let history = if w >= 288. { (w * 0.30).floor() } else { 32. };
         let new = if w >= 226. { (w * 0.25).floor() } else { 32. };

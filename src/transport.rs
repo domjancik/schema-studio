@@ -1,8 +1,9 @@
 //! Routing is authored. Enabling physical output is local to one running session.
 use crate::*;
 mod devices;
-mod output;
 mod live;
+mod machine;
+mod output;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod sender;
 pub(crate) use devices::Devices;
@@ -18,6 +19,7 @@ pub struct Transport {
     review: Option<output::Review>,
     notice: String,
     live: live::Session,
+    machine: machine::Local,
 }
 
 pub(crate) fn replaces_project(name: &str) -> bool {
@@ -61,6 +63,9 @@ impl Studio {
     }
 
     pub fn transport_read(&self, k: &str) -> Value {
+        if let Some(field) = k.strip_prefix("local-") {
+            return json!(self.machine_text(field));
+        }
         let cfg = &self.doc.project.output;
         let dest = cfg.destinations.get(self.tx_id());
         match k {
@@ -85,6 +90,9 @@ impl Studio {
     }
 
     pub fn transport_write(&mut self, k: &str, v: Value) -> Result<(), String> {
+        if let Some(field) = k.strip_prefix("local-") {
+            return self.write_machine(field, v.as_str().unwrap_or_default().trim());
+        }
         self.transport.review = None;
         self.transport.notice.clear();
         let id = self.tx_id().to_string();
@@ -163,6 +171,13 @@ impl Studio {
 
     pub fn transport_action(&mut self, k: &str) -> Result<(), String> {
         self.transport.notice.clear();
+        if k == "machine" {
+            self.transport.machine.open = !self.transport.machine.open;
+            return Ok(());
+        }
+        if k == "inherit" {
+            return self.write_machine("reset", "");
+        }
         if let Some(action) = k.strip_prefix("output:") {
             let result = self.output_action(action);
             if let Err(e) = &result {
@@ -181,7 +196,17 @@ impl Studio {
                 }
                 self.transport.selected = arg.into();
             }
-            "dmx" | "rescan" => {
+            "dmx" | "rescan" | "local-usb" => {
+                if op == "local-usb"
+                    && (self.projects.id.is_empty()
+                        || self.node.devices_remote()
+                        || cfg.transport.is_art_net())
+                {
+                    return Err("Choose a saved desktop Open DMX project".into());
+                }
+                if op != "rescan" {
+                    self.transport.machine.picking = op == "local-usb";
+                }
                 if self.output_state().busy() {
                     return Err("Stop output before scanning USB".into());
                 }
@@ -191,13 +216,29 @@ impl Studio {
                 self.transport.choosing = true;
                 self.node.scan_devices();
             }
-            "dismiss" => self.transport.choosing = false,
+            "dismiss" => {
+                self.transport.choosing = false;
+                self.transport.machine.picking = false;
+            }
+            "manual" if self.transport.machine.picking => {
+                self.transport.choosing = false;
+                self.transport.machine.picking = false;
+                self.begin(
+                    "tx:local-device",
+                    "Local USB serial",
+                    self.machine_text("device"),
+                );
+            }
             "manual" => self.begin("tx:serial", "Open DMX device serial", cfg.device.clone()),
             "use" => {
                 if !self.node.devices.unique(arg) {
                     return Err("Device list changed · refresh".into());
                 }
-                if cfg.device == arg && !cfg.transport.is_art_net() {
+                if self.transport.machine.picking {
+                    self.write_machine("device", arg)?;
+                    self.transport.machine.picking = false;
+                    self.transport.choosing = false;
+                } else if cfg.device == arg && !cfg.transport.is_art_net() {
                     self.transport.choosing = false;
                 } else {
                     self.transport_write("serial", json!(arg))?;
@@ -316,6 +357,7 @@ impl Studio {
         if !self.transport.choosing && self.output_controls(c, &mut take, w, &state) {
             return y;
         }
+        self.machine_panel(c, &mut take);
         let modes = take(36.);
         let half = (w - 6.) / 2.;
         c.action(

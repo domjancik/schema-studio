@@ -8,6 +8,22 @@ Schéma Studio is the primary UI for Schéma on Windows and WebGPU. Studio start
 
 Version tags on main publish the web build and start the desktop workflow. The latter checks the engine lock, builds all three binaries, runs each engine headlessly and publishes the archives and SHA256SUMS together. A manual desktop workflow run builds and tests without publishing.
 
+## Projects and recovery
+
+Open **Projects** and click the project name to rename it. **Save** writes the active project. **Save copy** opens an independent copy under a new ID. Projects with the same name are distinguished by the first eight characters of their ID. Select a project to open it. If the current draft has unsaved edits, select the entry again to confirm.
+
+Desktop Studio creates projects under `saves/projects/<uuid>/` in its working directory. **Open folder** accepts the absolute path of a folder containing `schema.json`. **Save as…** takes a new absolute directory path. Move the entire folder to another machine. The engine owns the bundle, stacks, resources and Show. Studio stores layout, navigation and local history under `studio/editor.json`. A project with no Studio data opens with the default layout. Use one writer at a time. If the project changes on disk, reopen it or save a separate copy.
+
+The browser stores the engine file set in local storage for the current site and browser profile. Browser quotas apply to projects, history and backups. Export a bundle for transfer before clearing site data. The bundle omits the Studio layout and local undo history.
+
+Opening Projects converts readable numbered saves into named projects. The old JSON files or browser entries remain available. **Recover previous save** restores the last backed-up version into the editor. Save explicitly to keep it. Desktop backups live under `saves/recovery/<uuid>/`.
+
+### This computer
+
+On desktop, save or open a project and expand **Transport → This computer**. Set a local frame rate, a target for the selected Art-Net destination or the Open DMX device serial. Clear a field to inherit the authored value. The local device picker also supports a serial override. Changes are stored immediately in the engine machine directory under `overrides/<uuid>.json`. They stay out of the project, bundles, undo and node edits. A new copy starts with no overrides.
+
+Review the resolved destinations and FPS before choosing **Start sending**. Changing local settings requires stopped output. Invalid settings prevent arming. Loading or recovering a project always leaves output off.
+
 ## Pair a phone or another Studio
 
 **Share a desktop session.** In desktop Studio open **Widgets → Node → Remote access** or search for **Remote access** in the command palette. Select the private IPv4 address for your trusted network and choose **Enable remote access**. Allow incoming TCP 8787 only on the trusted network if your local firewall prompts. No separate node is required. Sharing starts off and never arms physical output.
@@ -107,7 +123,9 @@ Copy-Item target/release/atelier.exe Schema-Studio.exe
 .\Schema-Studio.exe
 ```
 
-The internal crate and existing browser storage keys retain the original identifier for compatibility. Saves in different browser origins are independent. Export a project before switching domains and reopen it at the destination.
+The internal crate and legacy browser keys retain the original identifier for compatibility. Project folders use the `schema-folder:` key prefix. Saves in different browser origins are independent. Export a bundle before switching domains and reopen it at the destination.
+
+With Chrome and `playwright-core` available, run `node --test release/projects.test.cjs` to exercise the mobile Projects panel, duplicate names, migration of a legacy save and reopening across page reloads. The test uses disposable local storage.
 
 ## Opening the Director stack
 

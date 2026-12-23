@@ -1540,7 +1540,7 @@ impl Studio {
                 take!(25.),
                 "save",
                 "Session",
-                &format!("Slot {}", self.slot_name),
+                "Local project",
             );
             c.action(
                 take!(38.),
@@ -1552,17 +1552,13 @@ impl Studio {
             self.revision_rows(c, take!(88.));
             c.caption(
                 take!(24.),
-                "Cues and L1 backups stay in the local slot",
+                "Layout and history stay in the project folder",
                 12.,
                 DIM,
             );
-            c.action(
-                take!(32.),
-                "op:recover",
-                "rotate-ccw",
-                "Recover previous save",
-                DIM,
-            );
+            if self.revisions.previous {
+                c.action(take!(32.),"op:recover","rotate-ccw","Recover previous save",DIM);
+            }
         }
         y
     }

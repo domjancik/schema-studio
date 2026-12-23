@@ -45,7 +45,7 @@ impl Bus {
         let mut shared = self.shared.lock().unwrap();
         let run = shared.run.as_mut().ok_or("Output is no longer running")?;
         let prior = run.pending.as_ref().unwrap_or(&run.plan);
-        if prior.config != next.config {
+        if prior.authored != next.authored || prior.config != next.config {
             return Err("Review the output destination first".into());
         }
         for (key, old) in &prior.slots {
@@ -82,7 +82,7 @@ impl Bus {
         }
         let reason = if !error.is_empty() {
             "Engine error"
-        } else if p.output != run.plan.config {
+        } else if p.output != run.plan.authored {
             "Output changed"
         } else if snap.channel_test.is_some() || snap.debug_focus.is_some() {
             "Test or debug active"

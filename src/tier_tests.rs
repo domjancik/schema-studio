@@ -23,13 +23,13 @@ fn sample_is_isolated_and_revision_bound() {
     assert!(s.desk.sample.as_ref().unwrap().get(s.serial, &0).is_none());
 }
 #[test]
-fn slot_status_checks_content_and_recovery() {
+fn project_status_checks_content_and_recovery() {
     let mut s = Studio::new();
-    s.revisions.slots[s.slot_name - 1] = s.revisions().1;
+    s.revisions.saved = s.revisions().1;
     assert!(s.save_status().1);
     s.desk_action("capture").unwrap();
     assert!(!s.save_status().1);
-    s.revisions.recovered = Some((s.slot_name, s.serial));
+    s.revisions.recovered = Some(s.serial);
     assert!(s.save_status().0.contains("Recovered"));
     s.action("undo");
     assert!(s.save_status().1);

@@ -192,7 +192,7 @@ pub fn catalog() -> &'static [Entry] {
             ),
             (
                 "save",
-                "Save session",
+                "Save project",
                 "Project",
                 ALL,
                 "Ctrl+S",
@@ -369,7 +369,7 @@ pub fn catalog() -> &'static [Entry] {
             ("redo", "Redo", "Edit", ALL, "Ctrl+Y Ctrl+Shift+Z", ""),
             (
                 "load",
-                "Reopen saved session",
+                "Reopen saved project",
                 "Project",
                 ALL,
                 "Ctrl+O",

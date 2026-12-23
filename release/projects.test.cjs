@@ -1,0 +1,80 @@
+// Exercise an isolated browser origin and real Studio touch controls.
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const {chromium}=require('playwright-core')
+const {once}=require('node:events')
+const serve=require('../serve.cjs')
+
+test('project folders survive reload without numbered saves',{timeout:45000},async t=>{
+  const server=serve(0)
+  t.after(()=>server.close())
+  await once(server,'listening')
+  const url='http://127.0.0.1:'+server.address().port+'/'
+  const browser=await chromium.launch({channel:'chrome'})
+  t.after(()=>browser.close())
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'})
+  await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort())
+  page.on('pageerror',e=>console.error(e.message))
+  const state=()=>page.evaluate(()=>JSON.parse(document.querySelector('#studio').dataset.state||'{}'))
+  const wait=key=>page.waitForFunction(key=>JSON.parse(document.querySelector('#studio').dataset.state||'{}').hits?.some(h=>h.key===key),key,{timeout:6000})
+  const tap=async key=>{
+    await wait(key)
+    const {r}=(await state()).hits.find(h=>h.key===key)
+    await page.touchscreen.tap(r.x+r.w/2,r.y+r.h/2)
+  }
+  await page.goto(url+'?inspect=1')
+  try{
+    await tap('open:Projects')
+    await wait('projects:copy')
+    assert.ok(!(await state()).hits.some(h=>h.key.startsWith('slot:')))
+    await tap('save')
+    await wait('projects:0')
+    await tap('projects:copy')
+    await wait('projects:1')
+    const rows=await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.startsWith('schema-folder:saves/projects/')))
+    assert.equal(rows.length,2)
+    for(const [key,value] of rows){
+      const files=JSON.parse(value)
+      const manifest=JSON.parse(atob(files['schema.json']))
+      assert.equal(key,'schema-folder:saves/projects/'+manifest.id)
+      const editor=JSON.parse(atob(files['studio/editor.json']))
+      assert.ok(editor.layout && !editor.doc && !editor.project)
+    }
+    await page.reload()
+    await tap('open:Projects')
+    await wait('projects:1')
+    await tap('projects:0')
+    await tap('projects:0')
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Project opened')
+    assert.equal(await page.evaluate(()=>localStorage.getItem('atelier-session-1')),null)
+    // Upgrade a pre-folder save and verify that repeated refreshes are idempotent.
+    const editor=JSON.parse(Buffer.from(JSON.parse(rows[0][1])['studio/editor.json'],'base64'))
+    const project={...require('../assets/matrix-seed.json'),name:'Legacy wash'}
+    const legacy=JSON.stringify({layout:editor.layout,doc:{fixture:'fixture-1',layer:0,selection:1,route:[],project},library:[],undo:[],history:[]})
+    await page.evaluate(v=>localStorage.setItem('atelier-session-2',v),legacy)
+    await page.reload()
+    await tap('open:Projects')
+    await wait('projects:2')
+    await tap('projects:refresh')
+    await wait('projects:2')
+    const migration=await page.evaluate(()=>({
+      original:localStorage.getItem('atelier-session-2'),
+      converted:JSON.parse(localStorage.getItem('atelier-session-2-converted')),
+      keys:Object.keys(localStorage).filter(k=>k.startsWith('schema-folder:saves/projects/'))
+    }))
+    assert.equal(migration.original,legacy)
+    assert.equal(migration.keys.length,3)
+    if(process.env.STUDIO_PROJECT_SCREENSHOT){
+      await page.screenshot({path:process.env.STUDIO_PROJECT_SCREENSHOT})
+    }
+    assert.ok(migration.keys.includes('schema-folder:saves/projects/'+migration.converted))
+    await tap('projects:2')
+    await tap('projects:2')
+    await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Project opened')
+    assert.equal(await page.evaluate(()=>localStorage.getItem('atelier-session-2')),legacy)
+  }catch(e){
+    const s=await state()
+    console.error(s.notice,s.error,s.hits?.map(h=>h.key).join(' '))
+    throw e
+  }
+})

@@ -42,6 +42,7 @@ impl State {
 #[derive(PartialEq, Clone)]
 pub(crate) struct Plan {
     pub config: OutputConfig,
+    pub authored: OutputConfig,
     pub serial: u64,
     pub routes: BTreeMap<String, BTreeSet<u16>>,
     pub slots: BTreeMap<(String, u16), Vec<bool>>,
@@ -81,6 +82,7 @@ impl Plan {
             });
         }
         Ok(Self {
+            authored: config.clone(),
             config,
             serial,
             routes,
@@ -91,6 +93,9 @@ impl Plan {
     }
     pub(super) fn summary(&self) -> Vec<String> {
         let mut lines = Vec::new();
+        if self.config != self.authored {
+            lines.push("This computer · output overrides".into());
+        }
         if self.config.transport.is_art_net() {
             for (id, universes) in &self.routes {
                 let address = self
@@ -180,7 +185,7 @@ impl Studio {
         if self.rig.tick == 0 || self.rig.revision != self.serial || !self.rig.message.is_empty() {
             return Err("Wait for a valid engine frame".into());
         }
-        Plan::new(&self.doc.project, self.serial)
+        self.sender_plan(&self.doc.project, self.serial)
     }
     pub(super) fn output_action(&mut self, k: &str) -> Result<(), String> {
         match k {
