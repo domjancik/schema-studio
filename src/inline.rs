@@ -15,6 +15,8 @@ fn columns<'a>(width: f32, keys: impl Iterator<Item = &'a String>) -> usize {
         let label = match key.as_str() {
             "Maximum" => "Max",
             "Minimum" => "Min",
+            "Source Min" => "In min",
+            "Source Max" => "In max",
             other => other,
         };
         // 58 for actions, 17 for insets, 40 for a compact numeric readout.
@@ -31,24 +33,35 @@ fn columns<'a>(width: f32, keys: impl Iterator<Item = &'a String>) -> usize {
 fn driver_rows(n: &Node, k: &str) -> usize {
     if drivers::color_driver(n, k) { 1 } else { 2 }
 }
+// A mode change can hide a running driver. Keep the mode switch above the range
+// rows even when only the first row fits inside the Block.
+fn leading_mode(n: &Node) -> bool {
+    select_block::modes(&n.behavior).is_some()
+        && !n.drivers.contains_key("Mode")
+        && select_block::drivers(n).next().is_some()
+}
 pub fn mapping_row(n: &Node, key: &str) -> usize {
-    n.drivers
-        .keys()
-        .take_while(|k| k.as_str() != key)
-        .map(|k| driver_rows(n, k))
-        .sum()
+    usize::from(leading_mode(n))
+        + select_block::drivers(n)
+            .take_while(|k| k.as_str() != key)
+            .map(|k| driver_rows(n, k))
+            .sum::<usize>()
 }
 pub fn has_range(n: &Node) -> bool {
-    n.drivers.keys().any(|k| driver_rows(n, k) == 2)
+    select_block::drivers(n).any(|k| driver_rows(n, k) == 2)
 }
 pub fn row_count(n: &Node, width: f32) -> usize {
     let props = select_block::parameters(n);
     let keys = props
         .iter()
         .map(|(k, _)| k)
-        .filter(|k| !n.drivers.contains_key(*k));
+        .filter(|k| !n.drivers.contains_key(*k) && !(k.as_str() == "Mode" && leading_mode(n)));
     let cols = columns(width, keys.clone());
-    n.drivers.keys().map(|k| driver_rows(n, k)).sum::<usize>() + keys.count().div_ceil(cols)
+    usize::from(leading_mode(n))
+        + select_block::drivers(n)
+            .map(|k| driver_rows(n, k))
+            .sum::<usize>()
+        + keys.count().div_ceil(cols)
 }
 fn capacity(n: &Node, r: Box2) -> usize {
     if !room(r) {
@@ -61,7 +74,14 @@ fn capacity(n: &Node, r: Box2) -> usize {
     }
 }
 pub fn fits_first(n: &Node, r: Box2) -> bool {
-    capacity(n, r) >= n.drivers.keys().next().map_or(1, |k| driver_rows(n, k))
+    capacity(n, r)
+        >= if leading_mode(n) {
+            1
+        } else {
+            select_block::drivers(n)
+                .next()
+                .map_or(1, |k| driver_rows(n, k))
+        }
 }
 pub fn needs_float(n: &Node, r: Box2, enabled: bool) -> bool {
     row_count(n, r.w) > if enabled { capacity(n, r) } else { 0 }
@@ -97,7 +117,7 @@ impl Studio {
         offset: usize,
         floating: bool,
     ) {
-        let props = select_block::parameters(n);
+        let mut props = select_block::parameters(n);
         let spec = scenic::catalog().iter().find(|b| b.key == n.behavior);
         let (start, step, h) = if !floating && (has_range(n) || r.h >= 136.) {
             (45., 30., 26.)
@@ -107,7 +127,17 @@ impl Studio {
         let row = |i: usize| r.part(12., start + (i as f32 - offset as f32) * step, r.w - 24., h);
         let mut used = 0;
         let end = offset + rows;
-        for k in n.drivers.keys() {
+        if leading_mode(n) && props.first().is_some_and(|(k, _)| k == "Mode") {
+            let (_, v) = props.remove(0);
+            if offset == 0 && end > 0 {
+                let label = select_block::modes(&n.behavior)
+                    .and_then(|m| m.get(v.as_u64()? as usize))
+                    .unwrap_or(&v);
+                self.cell(c, row(0), n, "Mode", "enum:Mode", label, tint);
+            }
+            used = 1;
+        }
+        for k in select_block::drivers(n) {
             let first = used;
             used += driver_rows(n, k);
             if first >= end || (!floating && used > end) {
@@ -304,6 +334,8 @@ impl Studio {
                 match name {
                     "Minimum" => "Min",
                     "Maximum" => "Max",
+                    "Source Min" => "In min",
+                    "Source Max" => "In max",
                     _ => name,
                 }
             } else {

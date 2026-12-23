@@ -2,8 +2,8 @@
 use crate::*;
 mod attach;
 mod range;
-pub(crate) use range::{capture, driven_text};
 pub(crate) use attach::{color_driver, eligible};
+pub(crate) use range::{capture, driven_text};
 
 pub const GUTTER: f32 = 0.105;
 pub const LINK: f32 = 0.64;
@@ -216,7 +216,10 @@ impl Studio {
         let (range, editing) = self.displayed_range(c.scope, owner, property);
         let values = range.map(crate::block::compact_number);
         let color = color_driver(owner, property);
-        let range_label = if color {
+        let dormant = !select_block::active(owner, property);
+        let range_label = if dormant {
+            "Inactive".to_owned()
+        } else if color {
             "First color".to_owned()
         } else if select_block::raw(owner, property) {
             "Raw".to_owned()
@@ -230,6 +233,8 @@ impl Studio {
         let full = format!("{property}  ·  {range_label}");
         let text = if width(&full) + 13. <= available {
             full
+        } else if dormant {
+            range_label.clone()
         } else if let Some(i) = editing {
             if width(&range_label) + 13. <= available {
                 range_label.clone()
@@ -246,6 +251,8 @@ impl Studio {
         let b = rect(at.x - w * 0.5, at.y + (gap - h) * 0.5, w, h);
         let tone = if editing.is_some() || b.has(c.at) {
             MINT
+        } else if dormant {
+            DIM
         } else {
             LILAC
         };
@@ -286,6 +293,17 @@ impl Studio {
                     tone
                 },
             );
+            if dormant {
+                let hint = format!(
+                    "{property} inactive · Change Mode on {}",
+                    title(&owner.behavior)
+                );
+                c.hit(b, format!("inline:{}:enum:Mode", owner.id), hint.clone());
+                if b.has(c.at) {
+                    c.port_hint = Some(hint);
+                }
+                return Some(b);
+            }
             c.hit(
                 b,
                 format!("mapping:{}:{property}", owner.id),

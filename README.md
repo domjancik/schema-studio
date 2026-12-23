@@ -89,6 +89,24 @@ Favorites and the last 128 local insertions and exchanges live in browser storag
 
 Choose **Filters** to combine one verb (Create, Modify, Combine or Action) with a tag, such as Value, Color or Selection. **All verbs** and **All tags** clear each filter separately. These filters also work in the inline picker. Search includes catalog keywords and older names.
 
+## Block families and older projects
+
+Use **… → Insert by Mode** in the library, or change **Mode** in Inspector, Quick Edit or Handheld. Searching for an old key such as `Create.Color.Flash.BPM` selects **Flash · BPM**. Favorites, Recent and project groups point to the family. If several favorites become one Block, the first keeps its place.
+
+| Block | Modes |
+| --- | --- |
+| Edge | Rising, Falling, Both |
+| Position and Rotation | Vector, XYZ |
+| Flash | Timed, BPM, Beat |
+| Pixel pulse | Continuous, Cannon, Manual |
+| Pixel distance | Point, Axis, Plane |
+
+Changing Mode restarts the effect on its next evaluation. Values, drivers and ranges stay with the Block. An **Inactive** link marks a driver that the current mode skips. Tap the link to choose a mode. Switch back to resume using the stored settings.
+
+**Map range** accepts both source and output limits. Old MapTo Blocks keep a source of 0–1. Controller, Distance, Set global color and Expression also accept their old keys on import. Saving writes the current keys. Use **Save copy** before replacing a project you still need in an older version.
+
+For XYZ Position, capture **All layers**. Partial movement Looks use the Position vector. Review any older PanTilt patches that manually compensated for rotation Y/Z. The engine now writes Pan to X and Tilt to Y.
+
 ## Routing inputs
 
 Choose **Combine** and **Selection**. Use **Mode** in the Inspector, Quick Edit or on the Block. The library's **… → Insert by Mode** opens the preset list. Searching for a specific mode such as **Crossfade** inserts the corresponding Block with that mode set.

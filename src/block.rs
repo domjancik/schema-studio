@@ -117,7 +117,7 @@ fn summary(n: &Node, live: Option<&crate::signals::Output>) -> String {
     if n.bypassed {
         return "Bypassed".into();
     }
-    if let Some(k) = n.drivers.keys().next() {
+    if let Some(k) = select_block::drivers(n).next() {
         let current = live
             .and_then(|v| v.driven.get(k))
             .map_or_else(|| "—".into(), crate::drivers::driven_text);
@@ -129,7 +129,7 @@ fn summary(n: &Node, live: Option<&crate::signals::Output>) -> String {
             format!("{} layer above", fmt("Layer"))
         }
         "Create.Value.LFO" => format!("{}  ·  {} s", fmt("Type"), fmt("Period")),
-        "Modify.Value.MapTo" => format!("{} to {}", fmt("Minimum"), fmt("Maximum")),
+        "Modify.Value.Map" => format!("{} to {}", fmt("Minimum"), fmt("Maximum")),
         "Spatial.Axis" => format!(
             "{} axis  ·  {} to {}",
             match fmt("Axis").as_str() {
@@ -142,7 +142,7 @@ fn summary(n: &Node, live: Option<&crate::signals::Output>) -> String {
             fmt("Maximum")
         ),
         "Create.Color" => fmt("Color"),
-        select_block::SELECT | select_block::SWITCH | select_block::PRIORITY => fmt("Mode"),
+        key if select_block::modes(key).is_some() => fmt("Mode"),
         "Convert.Value.ToColor" => "Value to colors".into(),
         "Combine.Multiply" => format!(
             "{} input{}",
@@ -343,7 +343,7 @@ pub fn face(
         let info = if inline.is_some() && !n.bypassed {
             match n.behavior.as_str() {
                 "Create.Color" => "Constant color".into(),
-                "Modify.Value.MapTo" => "Output range".into(),
+                "Modify.Value.Map" => "Output range".into(),
                 "Create.Value.LFO" => "Waveform  ·  Seconds".into(),
                 _ => summary(n, live),
             }

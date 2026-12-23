@@ -48,7 +48,18 @@ fn index() -> &'static [Entry] {
                 };
                 let group = string("category").unwrap_or_default();
                 let tags = terms("tags").filter(|&tag| tag != group).collect();
-                let aliases = terms("keywords").map(str::to_lowercase).collect::<Vec<_>>();
+                let mut aliases = terms("keywords").map(str::to_lowercase).collect::<Vec<_>>();
+                // These single-mode replacements have no mode keywords in the catalog.
+                for old in [
+                    "Create.Value.Controller.Value",
+                    "Create.Value.Distance",
+                    "Global.Set.Color",
+                    "Create.Value.Expression",
+                ] {
+                    if select_block::canonical(old) == key {
+                        aliases.push(old.to_lowercase());
+                    }
+                }
                 let words = name
                     .split_whitespace()
                     .chain(path.split('.'))
@@ -172,7 +183,7 @@ impl Filter {
                     0
                 };
                 common = match k {
-                    "Create.Value.LFO" | "Modify.Value.MapTo" => 0,
+                    "Create.Value.LFO" | "Modify.Value.Map" => 0,
                     "Create.Value" | "Combine.Multiply" => 1,
                     "Create.Color" | "Modify.Color.Dim" => 2,
                     "Spatial.Axis" | "Convert.Value.ToColor" => 3,
@@ -510,8 +521,12 @@ mod tests {
             ("Create.Value", "Create.Value"),
             ("oscIlator", "Create.Value.LFO"),
             ("oscltr", "Create.Value.LFO"),
-            ("mp rng", "Modify.Value.MapTo"),
-            ("map rnage", "Modify.Value.MapTo"),
+            ("mp rng", "Modify.Value.Map"),
+            ("map rnage", "Modify.Value.Map"),
+            ("Modify.Value.MapTo", "Modify.Value.Map"),
+            ("Create.Value.Expression", "Script.Value"),
+            ("Create.Color.Flash.BPM", "Create.Color.Flash"),
+            ("Create.Rotation.XYZ", "Create.Rotation"),
             ("solid color", "Create.Color"),
             ("mltply", "Combine.Multiply"),
         ] {

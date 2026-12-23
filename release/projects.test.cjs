@@ -64,8 +64,20 @@ test('project folders survive reload without numbered saves',{timeout:45000},asy
     assert.equal(await page.evaluate(()=>localStorage.getItem('atelier-session-1')),null)
     // Upgrade a pre-folder save and verify that repeated refreshes are idempotent.
     const editor=JSON.parse(Buffer.from(JSON.parse(rows[0][1])['studio/editor.json'],'base64'))
-    const project={...require('../assets/matrix-seed.json'),name:'Legacy wash'}
-    const legacy=JSON.stringify({layout:editor.layout,doc:{fixture:'fixture-1',layer:0,selection:1,route:[],project},library:[],undo:[],history:[]})
+    const project=structuredClone(require('../assets/matrix-seed.json'))
+    project.name='Legacy wash'
+    const stack=project.content['fixture-1'][0]
+    // The red wash is driven by the old MapTo. The next wash continues animating.
+    stack.root.children[0].properties.Color='#ff0000'
+    stack.root.drivers.Value={id:2,behavior:'Modify.Value.MapTo',
+      properties:{Minimum:1,Maximum:1},children:[{id:3,behavior:'Create.Value',properties:{Value:0.4}}]}
+    const flash={name:'Tempo',root:{id:1,behavior:'Create.Color.Flash.BPM',properties:{BPM:114},
+      drivers:{BPM:{id:2,behavior:'Create.Value',properties:{Value:0.7}}},driver_ranges:{BPM:[90,160]}}}
+    const controls=[{id:1,name:'Map limit',links:[{fixture:'fixture-1',layer:0,node:2,
+      behavior:'Modify.Value.MapTo',field:'prop:Maximum',bounds:[0,1],home:1}]}]
+    const show={controls,current:null,managed:[],manual:{},cues:[
+      {name:'Red',mask:15,fade:0,follow:0,controls,items:{'fixture-1':stack}}]}
+    const legacy=JSON.stringify({layout:editor.layout,doc:{fixture:'fixture-1',layer:0,selection:1,route:[],project,show},library:[flash],undo:[],history:[]})
     await page.evaluate(v=>localStorage.setItem('atelier-session-2',v),legacy)
     await page.reload()
     await tap('open:Projects')
@@ -82,10 +94,38 @@ test('project folders survive reload without numbered saves',{timeout:45000},asy
     if(process.env.STUDIO_PROJECT_SCREENSHOT){
       await page.screenshot({path:process.env.STUDIO_PROJECT_SCREENSHOT})
     }
-    assert.ok(migration.keys.includes('schema-folder:saves/projects/'+migration.converted))
+    const migratedKey='schema-folder:saves/projects/'+migration.converted
+    assert.ok(migration.keys.includes(migratedKey))
+    const files=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),migratedKey)
+    const read=path=>JSON.parse(Buffer.from(files[path],'base64'))
+    const map=read('content/init.json')['fixture-1'][0].root.drivers.Value
+    assert.equal(map.behavior,'Modify.Value.Map')
+    assert.equal(map.properties['Source Min'],0)
+    assert.equal(map.properties['Source Max'],1)
+    const tempo=read('stacks/'+read('schema.json').stacks.Tempo).root
+    assert.equal(tempo.behavior,'Create.Color.Flash')
+    assert.equal(tempo.properties.Mode,1)
+    assert.equal(tempo.properties.BPM,114)
+    assert.deepEqual(tempo.driver_ranges.BPM,[90,160])
+    const savedShow=read('shows/main.json')
+    for(const item of [savedShow,savedShow.cues[0]]){
+      assert.equal(item.controls[0].links[0].behavior,'Modify.Value.Map')
+      assert.equal(item.controls[0].links[0].field,'prop:Maximum')
+    }
+    assert.equal(savedShow.cues[0].items['fixture-1'].root.drivers.Value.behavior,'Modify.Value.Map')
+    assert.equal(read('config/outputs.json').enabled,false)
     await tap('projects:2')
     await tap('projects:2')
     await page.waitForFunction(()=>JSON.parse(document.querySelector('#studio').dataset.state).notice==='Project opened')
+    await page.waitForFunction(()=>{
+      const {channels}=JSON.parse(document.querySelector('#studio').dataset.state)
+      return channels?.slice(0,3).join() === '255,0,0'
+    },null,{timeout:6000})
+    const initial=(await state()).channels.slice(3,6)
+    await page.waitForFunction(previous=>{
+      const {channels}=JSON.parse(document.querySelector('#studio').dataset.state)
+      return channels.slice(0,3).join()==='255,0,0' && channels.slice(3,6).join()!==previous
+    },initial.join(),{timeout:6000})
     assert.equal(await page.evaluate(()=>localStorage.getItem('atelier-session-2')),legacy)
   }catch(e){
     const s=await state()

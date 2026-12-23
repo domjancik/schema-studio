@@ -423,6 +423,7 @@ pub(crate) fn align_aim(layers: &mut [Option<Stack>], before: [f64; 3], after: [
 }
 pub(crate) fn align_stack(s: &mut Stack, before: [f64; 3], after: [f64; 3]) {
     if let Some(n) = find_mut(target_mut(&mut s.root), AIM)
+        && select_block::active(n, "Position")
         && !n.drivers.contains_key("Position")
         && prop(n, "Position") == json!(before)
     {

@@ -139,7 +139,7 @@ fn guide_controls_cancel_reset_insert_and_undo() {
 #[test]
 fn stale_target_is_rejected_and_layer_copy_is_independent() {
     let mut s = Studio::new();
-    start(&mut s, "Modify.Value.MapTo");
+    start(&mut s, "Modify.Value.Map");
     let old = s.doc.layers().to_vec();
     s.example_action("1:review").unwrap();
     s.serial += 1;
@@ -149,5 +149,5 @@ fn stale_target_is_rejected_and_layer_copy_is_independent() {
     s.example_action("1:layer").unwrap();
     assert_eq!(&s.doc.layers()[..old.len()], old.as_slice());
     assert_eq!(s.doc.layer, old.len());
-    assert_eq!(s.doc.node().unwrap().behavior, "Modify.Value.MapTo");
+    assert_eq!(s.doc.node().unwrap().behavior, "Modify.Value.Map");
 }

@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn xyz_positions_keep_inactive_vectors_out_of_operator_edits() {
+    let mut s = Studio::new();
+    let id = s.doc.fixture.clone();
+    let mut stack = basic([1., 2., 3.]).unwrap();
+    let position = find_mut(&mut stack.root, AIM).unwrap();
+    position.properties.insert("Mode".into(), json!(1));
+    position.properties.insert("X".into(), json!(8.));
+    assert_eq!(channel(&stack.root, "X"), 8.);
+    correct(&mut stack.root, "X", json!(5.)).unwrap();
+    assert_eq!(channel(&stack.root, "X"), 5.);
+    placement::align_stack(&mut stack, [1., 2., 3.], [4., 5., 6.]);
+    assert_eq!(
+        prop(find(&stack.root, AIM).unwrap(), "Position"),
+        json!([1., 2., 3.])
+    );
+    put(&mut s.doc, &id, stack).unwrap();
+    s.doc.show.managed.insert(id.clone());
+    assert!(CueTarget::capture(&s.doc, &id, false).is_ok());
+    assert!(CueTarget::capture(&s.doc, &id, true).is_err());
+}
+
+#[test]
 fn custom_layer_snapshot_roundtrips_across_mixed_selections() {
     let mut s = Studio::new();
     let id = s.doc.fixture.clone();

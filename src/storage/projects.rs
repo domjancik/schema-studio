@@ -666,6 +666,92 @@ mod tests {
     use std::fs;
 
     #[test]
+    fn migrated_family_history_and_reusable_stacks_keep_identity_and_playback() {
+        let mut s = Studio::new();
+        s.doc.switch("fixture-1".into(), 0);
+        s.doc.navigate(3);
+        s.action("pin:Minimum");
+        s.pin_view(4, false).unwrap();
+        let mut data = json!({"doc":s.doc, "layout":s.layout, "library":[s.doc.stack().unwrap()],
+            "undo":[[s.doc,"Edit"]], "redo":[[s.doc,"Redo"]], "history":[["First",s.doc]]});
+        let raw = data
+            .to_string()
+            .replace("\"Modify.Value.Map\"", "\"Modify.Value.MapTo\"");
+        let save = Save::decode(&raw).unwrap();
+        let folder = save
+            .folder(project_folder::uuid([22; 16]), Default::default())
+            .unwrap();
+        let loaded =
+            Save::from_folder(Folder::from_files(&folder.files().unwrap()).unwrap()).unwrap();
+        let pin = loaded.layout.pins.values().next().unwrap();
+        assert_eq!(pin.behavior, "Modify.Value.Map");
+        for doc in [
+            &loaded.doc,
+            &loaded.undo[0].0,
+            &loaded.redo[0].0,
+            &loaded.history[0].1,
+        ] {
+            assert_eq!(pin.target(doc).unwrap().id, 3);
+            assert_eq!(
+                doc.node().unwrap().properties["Source Max"].as_f64(),
+                Some(1.)
+            );
+            assert!(!doc.project.output.enabled);
+        }
+        assert_eq!(
+            loaded.library[0].root.find(3).unwrap().behavior,
+            "Modify.Value.Map"
+        );
+        let mut original = crate::engine::Mixer::new(s.doc.project.clone());
+        let mut restored = crate::engine::Mixer::new(loaded.doc.project.clone());
+        let mut changes = BTreeSet::new();
+        for _ in 0..45 {
+            let out = restored.frame(None, 0.04);
+            assert_eq!(out.channels, original.frame(None, 0.04).channels);
+            changes.insert(out.channels[0]);
+        }
+        assert!(changes.len() > 3);
+
+        // Rename only the Expression owner property, including nested pinned routes.
+        let old = json!({"id":1,"behavior":"Create.Value.Expression","properties":{"Expression":"s"},
+            "drivers":{"Expression":{"id":2,"behavior":"Create.Value","properties":{"Value":0.4}}},
+            "driver_ranges":{"Expression":[0.2,0.7]}});
+        data["doc"]["project"]["content"]["fixture-1"][0]["root"] = old;
+        data["doc"]["route"] = json!([[1, "Expression"]]);
+        data["doc"]["selection"] = json!(2);
+        data["layout"]["views"]["4"]["route"] = json!([[1, "Expression"]]);
+        for pin in data["layout"]["pins"].as_object_mut().unwrap().values_mut() {
+            pin["behavior"] = json!("Create.Value.Expression");
+            pin["id"] = json!(1);
+            pin["key"] = json!("Expression");
+        }
+        // The typed migration preserves even an invalid legacy driver. Project
+        // validation still rejects drivers on text properties, so check the
+        // reference upgrade separately and never bypass validation on open.
+        let mut save: Save = serde_json::from_value(data.clone()).unwrap();
+        save.layout.upgrade_bindings(&save.doc.project);
+        save.doc.upgrade_route();
+        assert_eq!(save.doc.route[0].1, "Code");
+        assert_eq!(json!(save.layout.views)["4"]["route"][0][1], "Code");
+        let pin = save.layout.pins.values().next().unwrap();
+        assert_eq!(pin.key, "Code");
+        assert_eq!(
+            pin.target(&save.doc).unwrap().driver_ranges["Code"],
+            [0.2, 0.7]
+        );
+        assert!(Save::decode(&data.to_string()).is_err());
+        let root = &mut data["doc"]["project"]["content"]["fixture-1"][0]["root"];
+        root["drivers"] = json!({});
+        root["driver_ranges"] = json!({});
+        data["doc"]["selection"] = json!(1);
+        data["doc"]["route"] = json!([]);
+        data["layout"]["views"]["4"]["route"] = json!([]);
+        let valid = Save::decode(&data.to_string()).unwrap();
+        let pin = valid.layout.pins.values().next().unwrap();
+        assert_eq!(pin.target(&valid.doc).unwrap().properties["Code"], "s");
+    }
+
+    #[test]
     fn transfer_keeps_id_and_named_stacks_without_overwriting_an_existing_project() {
         let mut s = Studio::new();
         s.action("savecontent");

@@ -60,7 +60,10 @@ impl Doc {
             return Some("Needs Position input");
         }
         let aim = &color.children[0];
-        if !aim.children.is_empty() || !aim.drivers.is_empty() {
+        if !select_block::active(aim, "Position") {
+            return Some("XYZ position · use All layers or Vector mode");
+        }
+        if !aim.children.is_empty() || select_block::drivers(aim).next().is_some() {
             return Some("Custom position");
         }
         None

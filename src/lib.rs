@@ -139,7 +139,12 @@ fn title(key: &str) -> String {
         "Convert.Value.ToColor" => "To color",
         "Modify.Color.Dim" => "Dim color",
         "Create.Value.LFO" => "Oscillator",
-        "Modify.Value.MapTo" => "Map range",
+        "Modify.Value.Map" => "Map range",
+        "Create.Color.Pixel.Pulse" => "Pixel pulse",
+        "Create.Color.Pixel.Distance" => "Pixel distance",
+        "Assign.Global.Color" => "Set global color",
+        "Create.Value.Control" => "Controller",
+        "Script.Value" => "Expression",
         "Spatial.Axis" => "Spatial axis",
         _ => key.rsplit('.').next().unwrap_or(key),
     }

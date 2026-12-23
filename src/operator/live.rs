@@ -79,7 +79,11 @@ impl Studio {
                 vec![Trim {
                     layer: 0,
                     behavior: behavior.into(),
-                    field: field.clone(),
+                    field: if behavior == AIM && !select_block::active(item, "Position") {
+                        format!("prop:{k}")
+                    } else {
+                        field.clone()
+                    },
                     value: v.clone(),
                     display: v.clone(),
                     path: None,

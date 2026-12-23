@@ -13,8 +13,8 @@ pub(crate) struct Guide {
 }
 fn lesson(k: &str) -> (&'static str, &'static str) {
     match k {
-        "Modify.Value.MapTo" => (
-            "Map a normalized input to the interval between Minimum and Maximum.",
+        "Modify.Value.Map" => (
+            "Map Source Min and Source Max to the output interval between Minimum and Maximum.",
             "Feed an Oscillator into Map range. Set Minimum to 0.2 and Maximum to 0.8 to keep the result between those values.",
         ),
         "Create.Value.LFO" => (
@@ -66,8 +66,8 @@ fn lesson(k: &str) -> (&'static str, &'static str) {
 }
 fn field_hint(k: &str, name: &str) -> &'static str {
     match (k, name) {
-        ("Modify.Value.MapTo", "Minimum") => "Result when the input is zero.",
-        ("Modify.Value.MapTo", "Maximum") => "Result when the input is one.",
+        ("Modify.Value.Map", "Minimum") => "Result at Source Min (zero by default).",
+        ("Modify.Value.Map", "Maximum") => "Result at Source Max (one by default).",
         ("Create.Value.LFO", "Period") => "Seconds per cycle. Smaller values run faster.",
         ("Create.Value.LFO", "Type") => "Wave shape of each cycle.",
         ("Modify.Color.Dim", "Value") => "Zero gives black. One preserves incoming brightness.",
@@ -122,6 +122,25 @@ fn catalog() -> &'static [Reference] {
                             .cloned()
                             .unwrap_or_else(|| display(v));
                         let mut hint = field_hint(b.key, name).to_owned();
+                        if let Some(modes) = get("mode_properties").as_array() {
+                            let labels = modes
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(i, row)| {
+                                    row.as_array()?
+                                        .iter()
+                                        .any(|k| k == name)
+                                        .then(|| get("options")["Mode"][i].as_str())
+                                        .flatten()
+                                })
+                                .collect::<Vec<_>>();
+                            if !labels.is_empty() && labels.len() < modes.len() {
+                                hint.push_str(&format!(
+                                    " Available in {} mode.",
+                                    labels.join(" or ")
+                                ));
+                            }
+                        }
                         let range = &get("property_ranges")[name];
                         if !range.is_null() {
                             hint.push_str(&format!(" Range {}.", display(range)))

@@ -13,9 +13,7 @@ pub(crate) fn show<'de, D: Deserializer<'de>>(input: D) -> Result<operator::Book
 // Let the engine decode that project too. Never replace text in scripts or labels.
 pub(crate) fn extras<'de, D: Deserializer<'de>>(input: D) -> Result<Option<String>, D::Error> {
     let raw = Option::<String>::deserialize(input)?;
-    if let Some(text) = raw.as_deref().filter(|s| {
-        s.contains("\"Amount\"") || s.contains("Pick.") || s.contains("Combine.Crossfade")
-    }) {
+    if let Some(text) = raw.as_deref() {
         let bundle: schema_rs::bundle::Bundle =
             serde_json::from_str(text).map_err(D::Error::custom)?;
         return serde_json::to_string(&bundle)
@@ -25,13 +23,19 @@ pub(crate) fn extras<'de, D: Deserializer<'de>>(input: D) -> Result<Option<Strin
     Ok(raw)
 }
 
+pub(crate) fn property(behavior: &str, key: &mut String) {
+    match (behavior, key.as_str()) {
+        (operator::INT, "Amount") => *key = "Value".into(),
+        ("Script.Value", "Expression") => *key = "Code".into(),
+        _ => {}
+    }
+}
+
 impl Layout {
     pub(crate) fn upgrade_bindings(&mut self, project: &Project) {
         for pin in self.pins.values_mut() {
             pin.behavior = select_block::canonical(&pin.behavior).to_owned();
-            if pin.behavior == operator::INT && pin.key == "Amount" {
-                pin.key = "Value".into();
-            }
+            property(&pin.behavior, &mut pin.key);
         }
         for view in self.views.values_mut() {
             view.upgrade_route(project);
@@ -50,7 +54,7 @@ pub(crate) fn upgrade_route(
     layer: usize,
     route: &mut [(u64, String)],
 ) {
-    if !route.iter().any(|(_, key)| key == "Amount") {
+    if route.is_empty() {
         return;
     }
     let layers = if fixture == DIR {
@@ -64,9 +68,7 @@ pub(crate) fn upgrade_route(
     let mut root = &stack.root;
     for (id, key) in route {
         let Some(owner) = root.find(*id) else { break };
-        if owner.behavior == operator::INT && key == "Amount" {
-            *key = "Value".into();
-        }
+        property(&owner.behavior, key);
         let Some(driver) = owner.drivers.get(key) else {
             break;
         };
