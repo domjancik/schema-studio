@@ -17,6 +17,8 @@ enum Request {
     Discover,
     Pair,
     Output,
+    Catalog,
+    Recipes,
     Revoke,
     Login,
     Logout,
@@ -92,6 +94,9 @@ pub(crate) struct Connection {
     pairing_pin: String,
     scanned: bool,
     host_output: Option<bool>,
+    // Ephemeral, per pairing. Only share compatible recipe IDs and the node's order.
+    catalog: Option<BTreeMap<String,Value>>,
+    recipes: BTreeSet<String>,
     cooldown: f64,
     http: http::Http,
     pending: Option<Request>,
@@ -170,7 +175,7 @@ fn endpoint(raw: &str) -> Result<String, String> {
 impl Connection {
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn diagnostics(&self) -> Value {
-        json!({"status":self.badge().0,"revision":self.latest.as_ref().map(|f|f.snapshot.revision),"frame":self.latest.as_ref().map(|f|f.snapshot.frame),"message":self.notice,"error":self.error,"write":self.writable()&&self.ready(),"dirty":self.has_changes(),"editing":self.editing(),"preview":self.preview_status(),"supported":self.preview.supported})
+        json!({"status":self.badge().0,"revision":self.latest.as_ref().map(|f|f.snapshot.revision),"frame":self.latest.as_ref().map(|f|f.snapshot.frame),"message":self.notice,"error":self.error,"write":self.writable()&&self.ready(),"dirty":self.has_changes(),"editing":self.editing(),"preview":self.preview_status(),"supported":self.preview.supported,"recipes":self.recipes.len()})
     }
     fn ready(&self) -> bool {
         self.active
@@ -231,6 +236,8 @@ impl Connection {
             Request::Discover | Request::Pair => "api/remote/login",
             Request::Revoke => "api/remote/logout",
             Request::Output => "api/remote/output",
+            Request::Catalog => "api/catalog",
+            Request::Recipes => "api/recipes",
             Request::Login => "login",
             Request::Logout => "portal/logout",
             Request::Capabilities => "api/capabilities",
@@ -436,7 +443,7 @@ impl Connection {
             self.preview.probe(code, text);
             self.start(
                 if self.access == Access::Pair {
-                    Request::Output
+                    Request::Catalog
                 } else {
                     Request::State
                 },
@@ -481,6 +488,35 @@ impl Connection {
                 _ => "Portal login unavailable. Check the address or select Engine.",
             }
             .into();
+            return;
+        }
+        if kind == Request::Catalog {
+            // Older hosts may omit these optional endpoints. Preserve the session.
+            self.catalog = (code==200).then(||serde_json::from_str::<Vec<Value>>(text).ok()).flatten()
+                .map(|rows| rows.into_iter().filter_map(|mut row| {
+                    let key=row["key"].as_str()?.to_owned();
+                    let mut targets = row.get_mut("driver_targets")?.take();
+                    if row["parameter_prefix"] == "param." && row["parameter_target"].is_object() {
+                        targets.as_object_mut()?.insert("param.".into(), row["parameter_target"].take());
+                    }
+                    Some((key, targets))
+                }).collect());
+            self.start(if self.catalog.is_some() {Request::Recipes} else {Request::Output},String::new());
+            return;
+        }
+        if kind == Request::Recipes {
+            self.recipes.clear();
+            if code==200 && let Ok(data)=serde_json::from_str::<Value>(text) && data["version"]==1
+                && let Some(list)=data["recipes"].as_array() {
+                for item in list {
+                    if let Some(id)=item["id"].as_str()
+                        && let Ok(root)=schema_rs::recipes::instantiate(id)
+                        && item["root"]==json!(root) {
+                        self.recipes.insert(id.to_owned());
+                    }
+                }
+            }
+            self.start(Request::Output,String::new());
             return;
         }
         if let Request::Manage(route, write) = kind {
@@ -638,6 +674,13 @@ impl Connection {
                 self.capabilities.scene_editing != Some(false)
             }
         }
+    }
+    pub(crate) fn recipe_order(&self,n:&Node,key:&str,id:&str)->Option<usize> {
+        if self.access!=Access::Pair || !self.editing() {return Some(0)}
+        if !self.recipes.contains(id){return None}
+        let targets=self.catalog.as_ref()?.get(&n.behavior)?;
+        let key = if schema_rs::recipes::parameter(&n.behavior, key) { "param." } else { key };
+        targets.get(key)?.get("suggestions")?.as_array()?.iter().position(|v| v == id)
     }
     fn editing(&self) -> bool {
         self.writable() && self.checkout.is_some() && self.following.is_none()

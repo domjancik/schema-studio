@@ -105,7 +105,19 @@ Changing Mode restarts the effect on its next evaluation. Values, drivers and ra
 
 **Map range** accepts both source and output limits. Old MapTo Blocks keep a source of 0–1. Controller, Distance, Set global color and Expression also accept their old keys on import. Saving writes the current keys. Use **Save copy** before replacing a project you still need in an older version.
 
-For XYZ Position, capture **All layers**. Partial movement Looks use the Position vector. Review any older PanTilt patches that manually compensated for rotation Y/Z. The engine now writes Pan to X and Tilt to Y.
+Movement Looks work across XYZ and Vector and preserve the destination mode. Use **All layers** to capture driven positions or colors. Review any older PanTilt patches that manually compensated for rotation Y/Z. The engine now writes Pan to X and Tilt to Y.
+
+## Drivers and recipes
+
+In **Inspector**, use the cable for a quick driver or the adjacent arrow for suggestions. Position, rotation and color show a **Whole** button and separate component buttons such as **X** or **B**. In **Handheld**, tap the cable beside the parameter, then **Components & recipes** or **Driver recipes**. Pick a recipe to attach it in one undo step. Tap the driver to edit its Stack. Disconnecting a component restores the corresponding live value from the whole driver, or the authored fallback when there is no whole driver.
+
+The engine evaluates the base property, the whole driver and then individual components. A whole driver reads position, rotation or the first color. Components read numbers. **Map range** adds endpoints for raw axes and expression controls. Resetting the range restores their unscaled input. Color channels and normalized group coordinates use 0–1 by default.
+
+**Group bounds** maps normalized coordinates into the selected fixtures’ bounding box. Leave Group empty for the full layout. Try **Wander with oscillating height** on Position to explore an editable tree with a whole vector and a separate Y driver. Older Group Center, XYZ, Slide and Random Blocks open as Group bounds. Use **Motion** to switch between Coordinates, Slide and Random.
+
+On **Script.Value** or **Script.Pixel**, choose **+ Parameter** in Inspector or **Edit → Params** in Handheld. Enter a name such as `gain`. The numeric control starts at 1 and can take a driver. Use `gain` directly in Code, for example `(0.5 + 0.5 * sin(t)) * gain`. Use **Manage** to remove the parameter and its driver together. Update any references in Code first.
+
+Studio reads suggestions from the pinned engine. On paired checkout it uses the node’s catalog order and offers compatible recipes shared by both engines. A node without these endpoints can still connect. The remote catalog stays in memory until disconnect.
 
 ## Routing inputs
 

@@ -157,14 +157,26 @@ impl Studio {
                 }
             }
             if n.drivers.contains_key(&k)
-                && !drivers::color_driver(n, &k)
+                && !drivers::grouped(n, &k)
                 && (v.is_number() || hand)
-                && (n.driver_ranges.contains_key(&k)
-                    || n.behavior != select_block::SELECT
-                    || k != "Value")
+                && !select_block::raw(n, &k)
             {
                 push(format!("min:{k}"), format!("{k} · From"), Kind::Number);
                 push(format!("max:{k}"), format!("{k} · To"), Kind::Number);
+            }
+            if hand {
+                for child in drivers::components(n, &k)
+                    .filter(|key| n.drivers.contains_key(*key) && !select_block::raw(n, key))
+                {
+                    for (prefix, label) in [("min", "From"), ("max", "To")] {
+                        fields.push(Parameter {
+                            key: format!("{prefix}:{child}"),
+                            name: format!("{child} · {label}"),
+                            property: child.into(),
+                            kind: Kind::Number,
+                        });
+                    }
+                }
             }
         }
         fields

@@ -355,6 +355,9 @@ mod tests {
         assert!(s.node.ready(), "{} {}", s.node.notice, s.node.error);
         assert!(s.node.pairing_pin.is_empty() && s.node.credential.len() >= 16);
         assert_eq!(s.node.host_output, Some(false));
+        assert!(s.node.recipes.contains("group.sweep"));
+        assert_eq!(s.node.catalog.as_ref().unwrap()["Script.Value"]["param."]["kind"], "value");
+        assert_eq!(s.node.catalog.as_ref().unwrap()["Create.Color"]["Color.R"]["kind"],"value");
         s
     }
     #[test]

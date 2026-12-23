@@ -1,6 +1,23 @@
 //! Driver trees are measured alongside inputs, never spliced into the child list.
 use crate::*;
 mod attach;
+mod typed;
+pub(crate) use typed::{components, grouped, parent, script, suggested};
+// Legacy Group.XYZ pins refer to a scalar fallback in the new vector.
+pub(crate) fn coordinate(n: &Node, k: &str) -> Option<usize> {
+    if n.behavior != "Create.Position.Group.Bounds" || !k.starts_with("Coordinates.") {
+        return None;
+    }
+    components(n, "Coordinates").position(|child| child == k)
+}
+pub(crate) fn property_write(n: &Node, k: &str, value: Value) -> (String, Value) {
+    if let Some(i) = coordinate(n, k) {
+        let mut vector = prop(n, "Coordinates");
+        vector[i] = value;
+        return ("Coordinates".into(), vector);
+    }
+    (k.into(), value)
+}
 mod range;
 pub(crate) use attach::{color_driver, eligible};
 pub(crate) use range::{capture, driven_text};
@@ -221,6 +238,8 @@ impl Studio {
             "Inactive".to_owned()
         } else if color {
             "First color".to_owned()
+        } else if grouped(owner, property) {
+            "Vector".to_owned()
         } else if select_block::raw(owner, property) {
             "Raw".to_owned()
         } else {
@@ -298,7 +317,8 @@ impl Studio {
                     "{property} inactive · Change Mode on {}",
                     title(&owner.behavior)
                 );
-                c.hit(b, format!("inline:{}:enum:Mode", owner.id), hint.clone());
+                let mode = select_block::mode_key(&owner.behavior);
+                c.hit(b, format!("inline:{}:enum:{mode}", owner.id), hint.clone());
                 if b.has(c.at) {
                     c.port_hint = Some(hint);
                 }
@@ -318,8 +338,8 @@ impl Studio {
                     "{} → {}  /  {property}    ·    {range_label}    ·    {}",
                     title(&driver.behavior),
                     title(&owner.behavior),
-                    if color {
-                        "Open color driver"
+                    if grouped(owner, property) {
+                        "Open driver"
                     } else {
                         "Click to edit range"
                     }

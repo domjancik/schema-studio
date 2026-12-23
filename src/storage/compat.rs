@@ -27,6 +27,7 @@ pub(crate) fn property(behavior: &str, key: &mut String) {
     match (behavior, key.as_str()) {
         (operator::INT, "Amount") => *key = "Value".into(),
         ("Script.Value", "Expression") => *key = "Code".into(),
+        ("Create.Position.Group.Bounds", "X" | "Y" | "Z") => *key = format!("Coordinates.{key}"),
         _ => {}
     }
 }

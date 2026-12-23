@@ -89,6 +89,8 @@ pub mod plugins;
 pub mod position_takeover;
 #[path = "../../headless/src/show.rs"]
 pub mod show;
+#[path = "../../headless/src/recipes.rs"]
+pub mod recipes;
 #[path = "../../headless/src/usage.rs"]
 pub mod usage;
 #[path = "../../headless/src/wire.rs"]
@@ -115,7 +117,9 @@ pub mod runtime {
             if self.engine.revision() != expected {
                 return Err("Playback changed".into());
             }
-            let edit = Engine::prepare_internal(self.engine.project().clone(), command)?;
+            let edit = crate::scenic::with_plugins(self.engine.plugins(), || {
+                Engine::prepare_internal(self.engine.project().clone(), command)
+            })?;
             self.engine.install(edit)?;
             Ok(self.engine.revision())
         }
@@ -133,6 +137,15 @@ pub mod storage_formats {
 
 pub mod engine {
     include!(concat!(env!("OUT_DIR"), "/engine.rs"));
+
+    // Studio validates and publishes the complete draft as one edit, including
+    // pending fallback values. Use the same property and driver commands here.
+    pub fn edit_parameter(project: &mut Project, command: Command) -> Result<()> {
+        match command {
+            Command::SetDriver { .. } | Command::SetProperty { .. } => edit(project, command, 0),
+            _ => Err("Expected a parameter command".into()),
+        }
+    }
     impl Engine {
         pub fn previous(&self, index: usize, redo: bool) -> Option<&Project> {
             (if redo { &self.redo } else { &self.undo })
@@ -148,12 +161,12 @@ pub mod engine {
         // Reconcile a published runtime change without treating it as a gesture.
         pub fn reconcile_current(&mut self, project: Project) -> Result<()> {
             if self.project != project {
-                let prepared = Self::prepare_internal(
-                    self.project.clone(),
-                    Command::ReplaceProject {
-                        project: Box::new(project),
-                    },
-                )?;
+                let prepared = crate::scenic::with_plugins(self.plugins(), || {
+                    Self::prepare_internal(
+                        self.project.clone(),
+                        Command::ReplaceProject { project: Box::new(project) },
+                    )
+                })?;
                 self.install(prepared)?;
             }
             Ok(())

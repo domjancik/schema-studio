@@ -114,6 +114,9 @@ fn num(t: &str) -> u64 {
     t.parse().unwrap_or(0)
 }
 pub fn prop(n: &Node, k: &str) -> Value {
+    if let Some(i)=crate::drivers::coordinate(n,k) {
+        return prop(n,"Coordinates")[i].clone();
+    }
     n.properties
         .get(k)
         .cloned()
@@ -245,7 +248,7 @@ impl Studio {
             "rgb" => json!(self.wheel_rgb(k,None).map(|(_,_,x)|x)),
             "caseat" => json!(node.map(|n| select_block::read(n,num(x) as usize)).unwrap_or_default()),
             "guidequery" => json!(self.nav.guide.query),
-            "shelf" => json!(""),
+            "shelf" | "paramname" => json!(""),
             "sample" => self.nav.guide.host.read(x),
             "pad" => self.pad_value(x),
             "nodemark" => json!(""),
@@ -337,6 +340,7 @@ impl Studio {
                 return self.write(&property,json!(color));
             }
             "caseat" => return self.write_case(x.parse().map_err(|_|"Invalid input")?,v),
+            "paramname" => return self.change_parameter(v.as_str().ok_or("Enter a parameter name")?,true),
             "shelf" => return self.name_group(x,v.as_str().ok_or("Enter a group name")?),
             "fixture" if matches!(x, "address" | "universe") => {
                 let number = serde_json::from_value(v).map_err(|_| "Enter a whole number")?;
@@ -484,6 +488,7 @@ impl Studio {
         };
         self.edit(&change, |d| {
             match op {
+                "prop" if x.starts_with("param.") => d.write_parameter(x,v)?,
                 "prop" => {
                     d.selected()
                         .ok_or("Select a Block")?
@@ -925,7 +930,7 @@ impl Studio {
                 if self
                     .doc
                     .node()
-                    .is_some_and(|n| drivers::color_driver(n, prop))
+                    .is_some_and(|n| drivers::grouped(n, prop))
                 {
                     return self.drive_parameter(&format!("prop:{prop}"), None);
                 }
@@ -1218,6 +1223,16 @@ impl Studio {
                 self.select_visible(num(id));
                 self.execute(&format!("drive:{key}"), source)?
             }
+            "driversfor" => self.driver_choices(x)?,
+            "recipe" => self.use_recipe(x)?,
+            "params" => self.script_parameters()?,
+            "paramcancel" => {},
+            "newparam" => self.begin("paramname","Parameter name · use it directly in Code",String::new()),
+            "removeparam" => self.menu(vec![
+                (format!("deleteparam:{x}"),format!("Remove {} and its driver",x.trim_start_matches("param."))),
+                ("paramcancel".into(),"Cancel".into()),
+            ]),
+            "deleteparam" => self.change_parameter(x,false)?,
             "drive" | "adddriver" => self.drive_parameter(&format!("prop:{x}"), None)?,
             "pindrive" => self.drive_parameter(&format!("bind:{x}"), None)?,
             "fielddrive" => {
@@ -1226,16 +1241,16 @@ impl Studio {
             }
             "mapvalue" => self.edit("Map selector input", |d|{
                 let n=d.selected().ok_or("Choose a Block")?;
-                if !select_block::raw(n,"Value") || !n.drivers.contains_key("Value") {return Err("Choose a raw selector input".into())}
-                n.driver_ranges.insert("Value".into(),[0.,1.]);
+                let key=if x.is_empty() {"Value"} else {x};
+                if !select_block::raw(n,key) || !n.drivers.contains_key(key) {return Err("Choose a raw driver input".into())}
+                n.driver_ranges.insert(key.into(),[0.,1.]);
                 Ok(())
             })?,
             "undrive" | "clear" => self.edit("Mapping changed", |d| {
-                let n = d.selected().ok_or("Select a Block")?;
                 if op == "undrive" {
-                    n.drivers.remove(x);
+                    return d.detach_driver(x);
                 }
-                n.driver_ranges.remove(x);
+                d.selected().ok_or("Select a Block")?.driver_ranges.remove(x);
                 Ok(())
             })?,
             "slider" if operator::vertical_gain(k) => {

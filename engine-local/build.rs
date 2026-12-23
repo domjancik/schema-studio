@@ -60,8 +60,9 @@ fn main() {
                 "props.extend(state.driven.clone()); if !c.prefix.contains(\"@plugin/\"){ crate::live::apply(&c.trims,n,&mut props); }",
             ),
             (
-                "let result = driver_value(n, key, bank.value.unwrap_or(0.));",
-                "let changed = crate::live::range(&c.trims,n,key); let result = driver_value(changed.as_ref().unwrap_or(n), key, bank.value.unwrap_or(0.));",
+                // Apply live ranges only during evaluation. Snapshot restore shares the latch.
+                "let bank = evaluate(driver, c);",
+                "let bank = evaluate(driver, c); let changed = crate::live::range(&c.trims,n,key); let n = changed.as_ref().unwrap_or(n);",
             ),
             (
                 "Ok(spans) => {",

@@ -48,6 +48,16 @@ pub(crate) fn driven_text(v: &Value) -> String {
     if let Some(flag) = v.as_bool() {
         return if flag { "On".into() } else { "Off".into() };
     }
+    if let Some(vector) = v
+        .as_array()
+        .filter(|a| a.len() == 3 && a.iter().all(Value::is_number))
+    {
+        return vector
+            .iter()
+            .map(driven_text)
+            .collect::<Vec<_>>()
+            .join(" · ");
+    }
     if let Ok(color) = serde_json::from_value::<[f64; 4]>(v.clone()) {
         return format!("#{:06X}", crate::signals::rgb(&color));
     }
@@ -142,10 +152,15 @@ impl Studio {
     // keep their side even when the actual mapping is reversed.
     pub fn mapping_strip(&self, c: &mut Canvas, r: Box2, n: &Node, k: &str, inline: bool) {
         if select_block::raw(n, k) {
-            let action = if inline {
-                format!("inline:{}:mapvalue", n.id)
-            } else {
+            let command = if k == "Value" {
                 "mapvalue".into()
+            } else {
+                format!("mapvalue:{k}")
+            };
+            let action = if inline {
+                format!("inline:{}:{command}", n.id)
+            } else {
+                command
             };
             c.caption(r.part(0., 0., r.w - 124., r.h), "Raw input", 12., MINT);
             c.action(

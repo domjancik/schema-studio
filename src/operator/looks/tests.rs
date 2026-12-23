@@ -19,7 +19,47 @@ fn xyz_positions_keep_inactive_vectors_out_of_operator_edits() {
     put(&mut s.doc, &id, stack).unwrap();
     s.doc.show.managed.insert(id.clone());
     assert!(CueTarget::capture(&s.doc, &id, false).is_ok());
+    assert!(CueTarget::capture(&s.doc, &id, true).is_ok());
+    let xyz = super::super::stack(&s.doc, &id).unwrap().clone();
+    let vector = basic([4., 5., 6.]).unwrap();
+    for (from, to, target_mode) in [(&xyz, &vector, 0), (&vector, &xyz, 1)] {
+        put(&mut s.doc, &id, to.clone()).unwrap();
+        let cue = Cue {
+            name: "Move".into(),
+            items: BTreeMap::from([(id.clone(), CueTarget::Attributes(Box::new(from.clone())))]),
+            mask: 4,
+            fade: 0.,
+            follow: 0.,
+            controls: vec![],
+        };
+        s.doc.show.cues = vec![cue.clone()];
+        let project = s.doc.authored().unwrap();
+        let entries = schema_rs::show::project_cue(&project, 0).unwrap();
+        let projected = entries[0].stack.as_ref().unwrap();
+        let local = recall_stack(to, &cue, from).unwrap();
+        assert_eq!(
+            prop(find(&projected.root, AIM).unwrap(), "Mode").as_f64(),
+            Some(target_mode as f64)
+        );
+        for k in ["X", "Y", "Z"] {
+            assert_eq!(
+                channel(&projected.root, k).as_f64(),
+                channel(&from.root, k).as_f64()
+            );
+            assert_eq!(
+                channel(&local.root, k).as_f64(),
+                channel(&from.root, k).as_f64()
+            );
+        }
+    }
+    let mut driven = vector;
+    find_mut(&mut driven.root, AIM).unwrap().drivers.insert(
+        "Position.Z".into(),
+        scenic::new_node("Create.Value", 4).unwrap(),
+    );
+    put(&mut s.doc, &id, driven).unwrap();
     assert!(CueTarget::capture(&s.doc, &id, true).is_err());
+    assert!(CueTarget::capture(&s.doc, &id, false).is_ok());
 }
 
 #[test]

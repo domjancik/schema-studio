@@ -19,7 +19,12 @@ impl Doc {
         {
             n = &n.children[0];
         }
-        n.behavior == RGB && !n.bypassed && !n.drivers.contains_key("Color")
+        n.behavior == RGB
+            && !n.bypassed
+            && !n
+                .drivers
+                .keys()
+                .any(|key| drivers::parent(n, key) == "Color")
     }
 
     pub(super) fn only_color_changed(&self, id: &str, original: &Stack) -> bool {
@@ -50,7 +55,11 @@ impl Doc {
             return Some("Needs single Color input");
         }
         let color = &n.children[0];
-        if color.drivers.contains_key("Color") {
+        if color
+            .drivers
+            .keys()
+            .any(|key| drivers::parent(color, key) == "Color")
+        {
             return Some("Driven color");
         }
         if color.children.len() != 1
@@ -60,9 +69,6 @@ impl Doc {
             return Some("Needs Position input");
         }
         let aim = &color.children[0];
-        if !select_block::active(aim, "Position") {
-            return Some("XYZ position · use All layers or Vector mode");
-        }
         if !aim.children.is_empty() || select_block::drivers(aim).next().is_some() {
             return Some("Custom position");
         }

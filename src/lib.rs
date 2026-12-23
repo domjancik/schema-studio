@@ -140,6 +140,7 @@ fn title(key: &str) -> String {
         "Modify.Color.Dim" => "Dim color",
         "Create.Value.LFO" => "Oscillator",
         "Modify.Value.Map" => "Map range",
+        schema_rs::recipes::BOUNDS => "Group bounds",
         "Create.Color.Pixel.Pulse" => "Pixel pulse",
         "Create.Color.Pixel.Distance" => "Pixel distance",
         "Assign.Global.Color" => "Set global color",

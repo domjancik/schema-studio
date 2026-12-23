@@ -31,12 +31,13 @@ fn columns<'a>(width: f32, keys: impl Iterator<Item = &'a String>) -> usize {
 // A mapping owns a heading and a rail. Use the same row units for the
 // inline capacity, scroll window, and the mapping shortcut on a driver link.
 fn driver_rows(n: &Node, k: &str) -> usize {
-    if drivers::color_driver(n, k) { 1 } else { 2 }
+    if drivers::grouped(n, k) { 1 } else { 2 }
 }
 // A mode change can hide a running driver. Keep the mode switch above the range
 // rows even when only the first row fits inside the Block.
 fn leading_mode(n: &Node) -> bool {
     select_block::modes(&n.behavior).is_some()
+        && n.behavior != schema_rs::recipes::BOUNDS
         && !n.drivers.contains_key("Mode")
         && select_block::drivers(n).next().is_some()
 }
@@ -147,7 +148,7 @@ impl Studio {
                 continue;
             }
             let b = row(first);
-            if drivers::color_driver(n, k) {
+            if drivers::grouped(n, k) {
                 c.action(
                     b,
                     format!("owner:{}:{k}", n.id),
@@ -169,7 +170,7 @@ impl Studio {
             .filter(|(k, _)| !n.drivers.contains_key(*k))
             .collect();
         fields.sort_by_key(|(k, _)| match k.as_str() {
-            "Mode" => 0,
+            "Mode" | "Motion" => 0,
             "Type" | "Minimum" | "Axis" => 1,
             "Period" | "Maximum" => 2,
             _ => 3,
@@ -211,7 +212,12 @@ impl Studio {
                 {
                     "fielddrive".into()
                 } else {
-                    format!("inline:{}:drive:{k}", n.id)
+                    let action = if drivers::grouped(n, k) {
+                        "driversfor"
+                    } else {
+                        "drive"
+                    };
+                    format!("inline:{}:{action}:{k}", n.id)
                 };
                 c.driver_button(q.part(q.w - 27., 0., 27., q.h), key, k, false);
                 q.w -= 29.;
