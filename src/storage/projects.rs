@@ -16,6 +16,8 @@ struct Editor {
     route: Vec<(u64, String)>,
     group: BTreeSet<String>,
     layout: Layout,
+    stack_order: Vec<String>,
+    #[serde(skip_serializing)]
     library: Vec<Stack>,
     undo: Vec<(Doc, String)>,
     redo: Vec<(Doc, String)>,
@@ -26,13 +28,45 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+// Keep the engine's keys intact. Studio's saved stack list is ordered and
+// may contain several versions of a stack with the same display name.
+fn include_stacks(bundle: &mut schema_rs::bundle::Bundle, library: &[Stack]) -> Vec<String> {
+    let stacks = &mut bundle.assets.stacks;
+    let mut used = BTreeSet::new();
+    let mut order = Vec::new();
+    for stack in library {
+        let key = stacks
+            .iter()
+            .find(|(key, value)| !used.contains(*key) && *value == stack)
+            .map(|(key, _)| key.clone())
+            .unwrap_or_else(|| {
+                let mut key = stack.name.trim().to_string();
+                if key.is_empty() {
+                    key = "Stack".into()
+                }
+                let mut i = 2;
+                let base = key.clone();
+                while stacks.contains_key(&key) {
+                    key = format!("{base} {i}");
+                    i += 1;
+                }
+                stacks.insert(key.clone(), stack.clone());
+                key
+            });
+        used.insert(key.clone());
+        order.push(key);
+    }
+    order
+}
+
 impl Save {
     fn folder(
         mut self,
         id: String,
         mut extras: BTreeMap<String, Vec<u8>>,
     ) -> Result<Folder, String> {
-        let bundle = self.doc.engine_bundle()?;
+        let mut bundle = self.doc.engine_bundle()?;
+        let stack_order = include_stacks(&mut bundle, &self.library);
         // An external editor can change the current images. Pool history separately.
         self.images(false, false)?;
         let editor = Editor {
@@ -42,7 +76,8 @@ impl Save {
             route: self.doc.route,
             group: self.group,
             layout: self.layout,
-            library: self.library,
+            stack_order,
+            library: vec![],
             undo: self.undo,
             redo: self.redo,
             history: self.history,
@@ -60,6 +95,15 @@ impl Save {
             .map_err(err)?
             .unwrap_or_default();
         let mut b = folder.bundle;
+        let mut library = editor.library;
+        let mut seen = BTreeSet::new();
+        for key in editor.stack_order.iter().chain(b.assets.stacks.keys()) {
+            if seen.insert(key)
+                && let Some(stack) = b.assets.stacks.get(key)
+            {
+                library.push(stack.clone());
+            }
+        }
         b.project.output.enabled = false;
         map_art::check_images(&b.project)?;
         let mut doc = Doc::new(std::mem::replace(&mut b.project, seed()));
@@ -81,7 +125,7 @@ impl Save {
             group: editor.group,
             doc,
             layout: editor.layout,
-            library: editor.library,
+            library,
             undo: editor.undo,
             redo: editor.redo,
             history: editor.history,
@@ -330,7 +374,16 @@ impl Studio {
     pub fn refresh_names(&mut self) {
         self.projects.scan()
     }
-    pub(crate) fn detach_project(&mut self) {
+    pub(crate) fn switch_project(&mut self, doc: &Doc) {
+        self.detach_project();
+        self.library = doc
+            .extras
+            .as_ref()
+            .and_then(|raw| serde_json::from_str::<schema_rs::bundle::Bundle>(raw).ok())
+            .map(|bundle| bundle.assets.stacks.into_values().collect())
+            .unwrap_or_default();
+    }
+    fn detach_project(&mut self) {
         self.projects.baseline = None;
         self.projects.id.clear();
         self.projects.path.clear();
@@ -360,15 +413,32 @@ impl Studio {
             .entries
             .sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     }
+    pub(crate) fn transfer_bundle(&self) -> Result<Value, String> {
+        let mut bundle = self.doc.engine_bundle()?;
+        include_stacks(&mut bundle, &self.library);
+        if self.projects.id.is_empty() {
+            return Ok(json!(bundle));
+        }
+        let folder = Folder {
+            id: self.projects.id.clone(),
+            bundle,
+            extras: Default::default(),
+        };
+        Ok(json!(folder.into_bundle()?))
+    }
     pub fn save(&mut self) -> Result<(), String> {
         self.save_folder(false, None)
     }
     fn save_folder(&mut self, copy: bool, custom: Option<PathBuf>) -> Result<(), String> {
         let new = copy || self.projects.id.is_empty();
-        let id = if new {
+        let id = if copy {
             new_id()?
-        } else {
+        } else if !new {
             self.projects.id.clone()
+        } else if let Some(id) = project_folder::project_id(&self.doc.authored()?) {
+            id.to_owned()
+        } else {
+            new_id()?
         };
         let path = custom.unwrap_or_else(|| {
             if new {
@@ -401,7 +471,11 @@ impl Studio {
         extra.remove(EDITOR);
         let folder = self.snapshot_save().folder(id.clone(), extra)?;
         let mut previous = !new && self.revisions.previous;
+        // Validate a transferred identity before using it in any filesystem lookup.
         let files = folder.files()?;
+        if new && backend::read(&path)?.is_some() {
+            return Err("Project already exists · open it or save a copy".into());
+        }
         if let Some(prior) = old
             && prior.files()? != files
             && self.revisions.recovered.is_none()
@@ -590,6 +664,59 @@ impl Studio {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn transfer_keeps_id_and_named_stacks_without_overwriting_an_existing_project() {
+        let mut s = Studio::new();
+        s.action("savecontent");
+        s.action("savecontent");
+        assert_eq!(s.library.len(), 2);
+        s.save().unwrap();
+        assert!(s.save_status().1);
+        let id = s.projects.id.clone();
+        let path = s.projects.path.clone();
+        let f = Folder::load(&path).unwrap();
+        assert_eq!(f.bundle.assets.stacks.len(), 2);
+        assert!(project_folder::project_id(&f.bundle.project).is_none());
+        let raw: Value = serde_json::from_slice(&f.extras[EDITOR]).unwrap();
+        assert!(raw.get("library").is_none());
+        let bundle = s.transfer_bundle().unwrap();
+        s.action("savecontent");
+        assert!(!s.save_status().1);
+        s.action("new");
+        assert!(s.library.is_empty());
+        let mut imported = Studio::new();
+        imported.write("bundle", bundle.clone()).unwrap();
+        imported.save().unwrap();
+        assert_eq!(imported.projects.id, id);
+        imported.load().unwrap();
+        assert_eq!(imported.library.len(), 2);
+        imported.write("name", json!("After transfer")).unwrap();
+        imported.action("undo");
+        imported.action("redo");
+        assert_eq!(
+            imported.transfer_bundle().unwrap()["project"]["authoring"]["schema_project_id"],
+            id
+        );
+        s.write("bundle", bundle).unwrap();
+        assert_eq!(s.library.len(), 2);
+        assert!(s.save().is_err());
+        s.project_action("copy").unwrap();
+        assert_ne!(s.projects.id, id);
+        assert_eq!(
+            s.transfer_bundle().unwrap()["project"]["authoring"]["schema_project_id"],
+            s.projects.id
+        );
+        assert_eq!(
+            Folder::load(&s.projects.path)
+                .unwrap()
+                .bundle
+                .assets
+                .stacks
+                .len(),
+            2
+        );
+    }
 
     #[test]
     fn identical_new_projects_get_independent_folders() {

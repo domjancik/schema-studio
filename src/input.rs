@@ -287,7 +287,7 @@ impl Studio {
             "clock" => json!({"action":"simulate","owner":"atelier","seconds":64800,"speed":60}),
             "workspace" => json!(self.layout),
             "collection" => json!(self.library),
-            "bundle" => self.doc.bundle().unwrap_or_default(),
+            "bundle" => self.transfer_bundle().unwrap_or_default(),
             "prop" => node.map(|n| prop(n, x)).unwrap_or_default(),
             "min" | "max" => json!(
                 node.and_then(|n| n.driver_ranges.get(x))
@@ -434,6 +434,7 @@ impl Studio {
         }
         if op == "collection" {
             self.library = serde_json::from_value(v).map_err(|e| e.to_string())?;
+            self.library_changed();
             return Ok(());
         }
         if op == "bind" {
@@ -1460,6 +1461,7 @@ impl Studio {
             "savecontent" => {
                 self.library
                     .push(self.doc.stack().ok_or("No layer")?.clone());
+                self.library_changed();
                 self.say("Stack added to Projects")
             }
             "apply" => {

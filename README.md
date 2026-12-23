@@ -14,7 +14,7 @@ Open **Projects** and click the project name to rename it. **Save** writes the a
 
 Desktop Studio creates projects under `saves/projects/<uuid>/` in its working directory. **Open folder** accepts the absolute path of a folder containing `schema.json`. **Save as…** takes a new absolute directory path. Move the entire folder to another machine. The engine owns the bundle, stacks, resources and Show. Studio stores layout, navigation and local history under `studio/editor.json`. A project with no Studio data opens with the default layout. Use one writer at a time. If the project changes on disk, reopen it or save a separate copy.
 
-The browser stores the engine file set in local storage for the current site and browser profile. Browser quotas apply to projects, history and backups. Export a bundle for transfer before clearing site data. The bundle omits the Studio layout and local undo history.
+The browser stores the engine file set in local storage for the current site and browser profile. Browser quotas apply to projects, history and backups. Export a bundle for transfer before clearing site data. A bundle exported from a saved project carries its project ID and reusable stacks. It omits the Studio layout and local undo history. If that ID is already in the library, open the existing project or use **Save copy** to keep both.
 
 Opening Projects converts readable numbered saves into named projects. The old JSON files or browser entries remain available. **Recover previous save** restores the last backed-up version into the editor. Save explicitly to keep it. Desktop backups live under `saves/recovery/<uuid>/`.
 

@@ -615,14 +615,14 @@ impl Studio {
             && self.doc.source == next.source
         {
             // A new document can be byte-identical to the one being closed.
-            if replace_identity { self.detach_project(); }
+            if replace_identity { self.switch_project(&next); }
             self.doc = next;
             self.publish_edit(true, intent);
             return Ok(());
         }
         self.record_edit(&next, what)?;
         if replace_identity {
-            self.detach_project();
+            self.switch_project(&next);
         }
         self.track_blocks(&next, what, false);
         self.queue_patch(patch);
@@ -674,7 +674,7 @@ impl Studio {
                 self.sharing.close(&self.link);
                 self.stop_output("Project changed");
                 if t != "Checkpoint restored" {
-                    self.detach_project();
+                    self.switch_project(&d);
                 }
             }
             self.check_capture_layout(&d.project);

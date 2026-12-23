@@ -22,9 +22,10 @@ impl std::io::Write for Fingerprint {
         Ok(())
     }
 }
-fn codes(d: &Doc) -> (u64, u64) {
+fn codes(d: &Doc, library: &[Stack]) -> (u64, u64) {
     let mut hash = Fingerprint(14695981039346656037);
-    serde_json::to_writer(&mut hash, &(&d.project, &d.extras)).expect("serializable project");
+    serde_json::to_writer(&mut hash, &(&d.project, &d.extras, library))
+        .expect("serializable project");
     let scene = hash.0;
     serde_json::to_writer(&mut hash, &(&d.show, &d.led)).expect("serializable program");
     if let Some(groups) = d.palette() {
@@ -33,11 +34,14 @@ fn codes(d: &Doc) -> (u64, u64) {
     (scene, hash.0)
 }
 impl Studio {
+    pub(crate) fn library_changed(&self) {
+        self.revisions.cache.set(None);
+    }
     pub fn revisions(&self) -> (String, String) {
         let (scene, show) = match self.revisions.cache.get() {
             Some((serial, a, b)) if serial == self.serial => (a, b),
             _ => {
-                let (a, b) = codes(&self.doc);
+                let (a, b) = codes(&self.doc, &self.library);
                 self.revisions.cache.set(Some((self.serial, a, b)));
                 (a, b)
             }

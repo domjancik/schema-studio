@@ -27,16 +27,31 @@ test('project folders survive reload without numbered saves',{timeout:45000},asy
     await tap('open:Projects')
     await wait('projects:copy')
     assert.ok(!(await state()).hits.some(h=>h.key.startsWith('slot:')))
+    await tap('savecontent')
     await tap('save')
     await wait('projects:0')
+    const exportBundle=async()=>{
+      const pending=page.waitForEvent('download',{timeout:5000})
+      await tap('saveexport')
+      const file=await pending
+      const value=JSON.parse(await require('node:fs/promises').readFile(await file.path(),'utf8'))
+      assert.equal(value.project.output.enabled,false)
+      assert.equal(Object.keys(value.assets.stacks).length,1)
+      return value.project.authoring.schema_project_id
+    }
+    const first=await exportBundle()
     await tap('projects:copy')
     await wait('projects:1')
+    const copy=await exportBundle()
+    assert.ok(first && copy && first!==copy)
     const rows=await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.startsWith('schema-folder:saves/projects/')))
     assert.equal(rows.length,2)
     for(const [key,value] of rows){
       const files=JSON.parse(value)
       const manifest=JSON.parse(atob(files['schema.json']))
       assert.equal(key,'schema-folder:saves/projects/'+manifest.id)
+      assert.ok([first,copy].includes(manifest.id))
+      assert.equal(Object.keys(manifest.stacks).length,1)
       const editor=JSON.parse(atob(files['studio/editor.json']))
       assert.ok(editor.layout && !editor.doc && !editor.project)
     }

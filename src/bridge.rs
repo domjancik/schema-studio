@@ -280,6 +280,7 @@ pub fn bundled(mut project: Project, extra: Option<&str>) -> Result<EngineSessio
     Ok(session)
 }
 impl Doc {
+    #[cfg(test)]
     pub fn bundle(&self) -> Result<Value, String> {
         Ok(json!(self.engine_bundle()?))
     }
@@ -377,7 +378,7 @@ impl Studio {
     }
     pub fn export(&mut self, k: &str) -> Result<(), String> {
         let v = if k == "bundle" {
-            self.doc.bundle()?
+            self.transfer_bundle()?
         } else {
             self.read(k)
         };
