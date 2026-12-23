@@ -4,6 +4,8 @@
 pub mod artnet;
 #[path = "../../headless/src/bundle.rs"]
 pub mod bundle;
+#[path = "../../headless/src/project_folder.rs"]
+pub mod project_folder;
 #[cfg(any(windows, target_os = "macos"))]
 #[allow(dead_code, unused_imports)]
 #[path = "../../headless/src"]

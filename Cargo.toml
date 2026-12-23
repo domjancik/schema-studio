@@ -37,7 +37,7 @@ schema-rs={path="engine-local",default-features=false,features=["browser"]}
 wasm-bindgen="=0.2.129"
 wasm-bindgen-futures="0.4"
 console_error_panic_hook="0.1"
-web-sys={version="0.3",features=["Window","Document","HtmlCanvasElement","Storage","Location","console","Performance","Element","HtmlElement","Event","HtmlInputElement","Node"]}
+web-sys={version="0.3",features=["Crypto","Window","Document","HtmlCanvasElement","Storage","Location","console","Performance","Element","HtmlElement","Event","HtmlInputElement","Node"]}
 [target.'cfg(target_os="windows")'.dependencies]
 accesskit={version="=0.24.1"}
 accesskit_windows={version="=0.34.0"}
